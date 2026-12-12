@@ -124,7 +124,7 @@ const PlayListDrawer = () => {
       classNames={{
         backdrop: "z-200 window-no-drag",
         wrapper: "z-200 window-no-drag",
-        base: "data-[placement=right]:mb-22",
+        base: "max-w-[92vw] pt-[var(--safe-top)] pb-[var(--safe-bottom)] data-[placement=right]:mb-0 md:data-[placement=right]:mb-22",
       }}
     >
       <DrawerContent className="bg-background/70 backdrop-blur-2xl backdrop-saturate-150">

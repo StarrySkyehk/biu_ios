@@ -1,0 +1,228 @@
+name: iOS Build IPA
+
+on:
+  push:
+    branches:
+      - master
+      - main
+    tags:
+      - "v*"
+    paths:
+      - "src/**"
+      - "shared/**"
+      - "ios/**"
+      - "rsbuild.config.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/ios-build.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "shared/**"
+      - "ios/**"
+      - "rsbuild.config.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: "Xcode build configuration"
+        required: true
+        default: "Release"
+        type: choice
+        options:
+          - Release
+          - Debug
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios-ipa:
+    name: Build Universal iOS IPA (iPhone & iPad)
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install web dependencies
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+          HUSKY: "0"
+        run: pnpm install --frozen-lockfile
+
+      - name: Run unit tests
+        run: pnpm test --run
+
+      - name: Build iOS web bundle
+        run: pnpm build:ios-web
+
+      - name: Stage WebDist into iOS app bundle
+        run: |
+          test -f dist/web/index.html
+          mkdir -p ios/Biu/WebDist
+          find ios/Biu/WebDist -mindepth 1 ! -name '.gitkeep' -delete
+          cp -R dist/web/. ios/Biu/WebDist/
+          rm -f ios/Biu/WebDist/.gitkeep
+          test -f ios/Biu/WebDist/index.html
+          echo "Staged $(find ios/Biu/WebDist -type f | wc -l | tr -d ' ') web files into ios/Biu/WebDist"
+
+      - name: Select Xcode & install XcodeGen
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          xcodebuild -version
+          brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate --spec ios/project.yml --project ios
+          plutil -lint ios/Biu/Info.plist
+          grep -q "<string>audio</string>" ios/Biu/Info.plist
+
+      - name: Build iOS IPA
+        env:
+          BUILD_CONFIG: ${{ inputs.configuration || 'Release' }}
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_PROVISION_PROFILE_BASE64: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          IOS_VERSION=$(node -p "require('./package.json').version.replace(/[^0-9.].*$/, '') || '1.0.0'")
+          BUILD_NUMBER="${GITHUB_RUN_NUMBER:-1}"
+          OUT_DIR="$PWD/ios/build/out"
+          mkdir -p "$OUT_DIR"
+
+          if [ -n "${APPLE_CERT_P12_BASE64}" ] && [ -n "${APPLE_PROVISION_PROFILE_BASE64}" ] && [ -n "${APPLE_TEAM_ID}" ]; then
+            echo "Detected Apple signing secrets — building signed IPA..."
+            KEYCHAIN_PATH="$RUNNER_TEMP/biu-signing.keychain-db"
+            KEYCHAIN_PASS="$(uuidgen)"
+            P12_PATH="$RUNNER_TEMP/cert.p12"
+            PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
+
+            echo "$APPLE_CERT_P12_BASE64" | base64 --decode > "$P12_PATH"
+            echo "$APPLE_PROVISION_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security import "$P12_PATH" -k "$KEYCHAIN_PATH" -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security list-keychains -d user -s "$KEYCHAIN_PATH"
+
+            mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+            PROFILE_PLIST="$RUNNER_TEMP/profile.plist"
+            security cms -D -i "$PROFILE_PATH" > "$PROFILE_PLIST"
+            PROFILE_UUID=$(/usr/libexec/PlistBuddy -c "Print :UUID" "$PROFILE_PLIST")
+            PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print :Name" "$PROFILE_PLIST")
+            cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+
+            ARCHIVE_PATH="$PWD/ios/build/Biu.xcarchive"
+            EXPORT_PLIST="$RUNNER_TEMP/ExportOptions.plist"
+            cat > "$EXPORT_PLIST" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>development</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>io.github.starryskyehk.biu</key>
+              <string>${PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          PLIST
+
+            xcodebuild archive \
+              -project ios/Biu.xcodeproj \
+              -scheme Biu \
+              -configuration "$BUILD_CONFIG" \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -archivePath "$ARCHIVE_PATH" \
+              MARKETING_VERSION="$IOS_VERSION" \
+              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+              DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+              CODE_SIGN_STYLE=Manual \
+              PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME"
+
+            EXPORT_DIR="$PWD/ios/build/export"
+            xcodebuild -exportArchive \
+              -archivePath "$ARCHIVE_PATH" \
+              -exportOptionsPlist "$EXPORT_PLIST" \
+              -exportPath "$EXPORT_DIR"
+
+            mv "$EXPORT_DIR"/*.ipa "$OUT_DIR/Biu-${IOS_VERSION}-ios-signed.ipa"
+          else
+            echo "Building unsigned universal IPA (for TrollStore / AltStore / SideStore / Sideloadly)..."
+            BUILD_PRODUCTS="$PWD/ios/build/${BUILD_CONFIG}-iphoneos"
+            xcodebuild build \
+              -project ios/Biu.xcodeproj \
+              -scheme Biu \
+              -configuration "$BUILD_CONFIG" \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              MARKETING_VERSION="$IOS_VERSION" \
+              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              CONFIGURATION_BUILD_DIR="$BUILD_PRODUCTS"
+
+            PAYLOAD_ROOT="$PWD/ios/build/ipa"
+            rm -rf "$PAYLOAD_ROOT"
+            mkdir -p "$PAYLOAD_ROOT/Payload"
+            cp -R "$BUILD_PRODUCTS/Biu.app" "$PAYLOAD_ROOT/Payload/Biu.app"
+            (cd "$PAYLOAD_ROOT" && zip -qry "$OUT_DIR/Biu-${IOS_VERSION}-ios-unsigned.ipa" Payload)
+          fi
+
+      - name: Verify IPA contents
+        run: |
+          set -euo pipefail
+          IPA_FILE=$(ls ios/build/out/*.ipa | head -n 1)
+          echo "Verifying $IPA_FILE ..."
+          ls -lh "$IPA_FILE"
+          IPA_LIST=$(unzip -l "$IPA_FILE")
+          echo "$IPA_LIST" | grep -q "Payload/Biu\.app/Biu$"
+          echo "$IPA_LIST" | grep -q "Payload/Biu\.app/Info\.plist$"
+          echo "$IPA_LIST" | grep -q "Payload/Biu\.app/WebDist/index\.html$"
+          unzip -p "$IPA_FILE" Payload/Biu.app/Info.plist | plutil -p - | grep -q "audio"
+          unzip -tqq "$IPA_FILE"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: biu-ios-ipa
+          path: ios/build/out/*.ipa
+          retention-days: 30
+
+      - name: Attach IPA to GitHub Release on tag push
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ios/build/out/*.ipa

@@ -5,6 +5,8 @@ import { useShallow } from "zustand/react/shallow";
 
 import { Themes } from "@/common/constants/theme";
 import { hexToHsl, resolveTheme, isHex } from "@/common/utils/color";
+import { isIOS } from "@/platform/env";
+import { syncIOSTheme } from "@/platform/ios-audio-adapter";
 import { useSettings } from "@/store/settings";
 
 import { ThemeNameContext } from "./use-theme";
@@ -84,12 +86,19 @@ const Theme = ({ children }: Props) => {
 
     const validFontFamily = fontFamily === "system-default" ? "system-ui" : fontFamily;
     rootStyle.fontFamily = validFontFamily || rootStyle.fontFamily;
+
+    if (isIOS()) {
+      syncIOSTheme({
+        isDark: themeName === "dark",
+        backgroundColor: _backgroundColor,
+      });
+    }
   }, [fontFamily, primaryColor, borderRadius, themeMode, systemTheme, backgroundColor]);
 
   const contextValue = useMemo(() => ({ theme: resolveTheme(themeMode, systemTheme) }), [themeMode, systemTheme]);
 
   return (
-    <main className="h-screen w-screen overflow-hidden">
+    <main className="h-full w-full overflow-hidden">
       <ThemeNameContext value={contextValue}>{children}</ThemeNameContext>
     </main>
   );

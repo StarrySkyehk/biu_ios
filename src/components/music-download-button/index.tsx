@@ -5,6 +5,8 @@ import { RiDownload2Fill, RiFileImageLine, RiFileMusicLine, RiFileVideoLine } fr
 
 import AsyncButton from "@/components/async-button";
 import IconButton from "@/components/icon-button";
+import { isIOS } from "@/platform/env";
+import { invokeNative } from "@/platform/ios-bridge";
 import { usePlayList } from "@/store/play-list";
 
 const MusicDownloadButton = () => {
@@ -56,6 +58,15 @@ const MusicDownloadButton = () => {
     }
 
     try {
+      const name = (playItem?.pageTitle || playItem?.title || "cover").replace(/[\\/:*?"<>|]/g, "_");
+      if (isIOS()) {
+        await invokeNative("dialog.shareRemoteFile", {
+          url: coverUrl,
+          filename: `${name}-cover.jpg`,
+        });
+        return;
+      }
+
       const response = await fetch(coverUrl);
 
       if (!response.ok) {
@@ -64,7 +75,6 @@ const MusicDownloadButton = () => {
 
       const blob = await response.blob();
       const ext = blob.type?.split("/")?.[1] || "jpg";
-      const name = (playItem?.pageTitle || playItem?.title || "cover").replace(/[\\/:*?"<>|]/g, "_");
 
       const link = document.createElement("a");
       const objectUrl = URL.createObjectURL(blob);

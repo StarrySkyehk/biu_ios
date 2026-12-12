@@ -111,3 +111,10 @@ api.example.json
 .github/instructions
 HTTPAPI.md
 .temp/
+
+# iOS generated artifacts
+ios/Biu.xcodeproj/
+ios/build/
+ios/*.ipa
+ios/Biu/WebDist/*
+!ios/Biu/WebDist/.gitkeep

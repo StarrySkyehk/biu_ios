@@ -39,8 +39,8 @@ const Header = memo(({ loading, type, attr, cover, title, desc, upMid, mediaCoun
 
   if (loading) {
     return (
-      <div className="mb-4 flex space-x-4">
-        <Skeleton className="h-[168px] w-[200px] rounded-md" />
+      <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:gap-0 sm:space-x-4">
+        <Skeleton className="h-[120px] w-[144px] rounded-md sm:h-[168px] sm:w-[200px]" />
         <div className="flex min-w-0 flex-col items-start space-y-4">
           <Skeleton className="h-[24px] w-[200px] rounded-md" />
           <Skeleton className="h-[16px] w-[200px] rounded-md" />
@@ -52,8 +52,8 @@ const Header = memo(({ loading, type, attr, cover, title, desc, upMid, mediaCoun
 
   return (
     <>
-      <div className="mb-4 flex space-x-4">
-        <div className="group relative flex-none">
+      <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:gap-0 sm:space-x-4">
+        <div className="group relative flex-none self-start">
           <Image
             radius="md"
             src={cover}
@@ -61,7 +61,11 @@ const Header = memo(({ loading, type, attr, cover, title, desc, upMid, mediaCoun
             width={200}
             height={168}
             params="672w_378h_1c.avif"
-            className={clx({
+            classNames={{
+              wrapper: "!max-w-none h-[120px] w-[144px] sm:h-[168px] sm:w-[200px]",
+              img: "h-full w-full object-cover",
+            }}
+            className={clx("h-full w-full object-cover", {
               "border-content3 border": !cover,
             })}
           />
@@ -81,8 +85,8 @@ const Header = memo(({ loading, type, attr, cover, title, desc, upMid, mediaCoun
             </div>
           )}
         </div>
-        <div className="flex min-w-0 flex-col items-start space-y-4">
-          <h1 className="text-3xl font-bold">{title}</h1>
+        <div className="flex min-w-0 flex-col items-start space-y-3 sm:space-y-4">
+          <h1 className="text-xl font-bold sm:text-3xl">{title}</h1>
           {Boolean(desc) && <p className="text-foreground-400 line-clamp-1 text-sm">{desc}</p>}
           <div className="text-foreground-400 flex items-center space-x-1 text-sm">
             <span>

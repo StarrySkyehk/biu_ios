@@ -1,11 +1,5 @@
-import { createRoot } from "react-dom/client";
-import { HashRouter } from "react-router";
+import { installIOSElectronShim } from "./platform/ios-electron-shim";
 
-import { App } from "./app";
+installIOSElectronShim();
 
-const root = createRoot(document.getElementById("root") as Element);
-root.render(
-  <HashRouter>
-    <App />
-  </HashRouter>,
-);
+void import("./bootstrap");

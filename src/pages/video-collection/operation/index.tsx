@@ -35,8 +35,8 @@ const Operations = ({
   onClearInvalid,
 }: Props) => {
   return (
-    <div className="mb-4 flex items-center justify-between">
-      <div className="flex items-center space-x-2">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <AsyncButton color="primary" startContent={<RiPlayFill size={22} />} onPress={onPlayAll} className="text-white">
           播放全部
         </AsyncButton>

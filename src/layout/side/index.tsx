@@ -4,8 +4,10 @@ import { Button, useDisclosure } from "@heroui/react";
 import { RiArrowLeftDoubleLine, RiArrowRightDoubleLine } from "@remixicon/react";
 import clx from "classnames";
 
+import { useViewport } from "@/common/hooks/use-viewport";
 import FavoritesEditModal from "@/components/favorites-edit-modal";
 import ScrollContainer from "@/components/scroll-container";
+import { isIOS } from "@/platform/env";
 import { useSettings } from "@/store/settings";
 
 import Collection from "./collection";
@@ -16,11 +18,17 @@ const COLLAPSED_WIDTH = 72;
 const MIN_WIDTH = 160;
 const MAX_WIDTH = 480;
 
-const SideNav = () => {
+interface SideNavProps {
+  isMobileDrawer?: boolean;
+}
+
+const SideNav = ({ isMobileDrawer = false }: SideNavProps) => {
   const sideMenuCollapsed = useSettings(state => state.sideMenuCollapsed);
   const sideMenuWidth = useSettings(state => state.sideMenuWidth);
   const sideMenuCollapsedCenter = useSettings(state => state.sideMenuCollapsedCenter);
   const updateSettings = useSettings(state => state.update);
+  const { isTablet } = useViewport();
+  const [tabletExpanded, setTabletExpanded] = useState(false);
 
   const {
     isOpen: isFavoritesEditModalOpen,
@@ -57,8 +65,10 @@ const SideNav = () => {
     onOpenChangeFavoritesEditModal();
   };
 
+  const effectiveCollapsed = isMobileDrawer ? false : isTablet ? !tabletExpanded : sideMenuCollapsed;
+
   const sidebarWidth = (() => {
-    if (sideMenuCollapsed) return COLLAPSED_WIDTH;
+    if (effectiveCollapsed) return COLLAPSED_WIDTH;
     const width = sideMenuWidth ?? 200;
     if (width < MIN_WIDTH) return MIN_WIDTH;
     if (width > MAX_WIDTH) return MAX_WIDTH;
@@ -67,7 +77,7 @@ const SideNav = () => {
 
   const [renderWidth, setRenderWidth] = useState(sidebarWidth);
   const [isDragging, setIsDragging] = useState(false);
-  const isCollapsedVisual = isDragging ? renderWidth < MIN_WIDTH : sideMenuCollapsed;
+  const isCollapsedVisual = isMobileDrawer ? false : isDragging ? renderWidth < MIN_WIDTH : effectiveCollapsed;
 
   const isDraggingRef = useRef(false);
   const startXRef = useRef(0);
@@ -82,6 +92,10 @@ const SideNav = () => {
   }, [isDragging, sidebarWidth]);
 
   const onToggleCollapsed = () => {
+    if (isTablet) {
+      setTabletExpanded(prev => !prev);
+      return;
+    }
     updateSettings({ sideMenuCollapsed: !sideMenuCollapsed });
   };
 
@@ -150,14 +164,21 @@ const SideNav = () => {
     };
   }, [updateSettings]);
 
+  const ios = isIOS();
+
   return (
     <>
       <div
-        className={clx("border-divider/30 relative flex h-full flex-none flex-col border-r-1", {
-          "transition-[width] duration-200": !isDragging,
+        className={clx("relative flex h-full flex-none flex-col", {
+          "w-full": isMobileDrawer,
+          "border-divider/30 border-r-1": !isMobileDrawer,
+          "transition-[width] duration-200": !isDragging && !isMobileDrawer,
           "transition-none": isDragging,
         })}
-        style={{ width: `${renderWidth}px` }}
+        style={{
+          ...(isMobileDrawer ? {} : { width: `${renderWidth}px` }),
+          ...(ios ? { paddingBottom: "var(--safe-bottom)" } : {}),
+        }}
       >
         <Logo isCollapsed={isCollapsedVisual} />
         <ScrollContainer
@@ -177,20 +198,26 @@ const SideNav = () => {
             onOpenEditBBPFavorite={handleOpenEditBBPFavorite}
           />
         </ScrollContainer>
-        <Button
-          size="sm"
-          isIconOnly
-          fullWidth
-          radius="md"
-          onPress={onToggleCollapsed}
-          className="text-foreground h-auto w-full flex-none border-y border-black/6 bg-white/70 py-1 backdrop-blur-2xl hover:bg-white/85 dark:border-white/10 dark:bg-[#1b1e22]/60 dark:hover:bg-[#1b1e22]/80"
-        >
-          {isCollapsedVisual ? <RiArrowRightDoubleLine size={16} /> : <RiArrowLeftDoubleLine size={16} />}
-        </Button>
-        <div
-          className="hover:bg-foreground/10 absolute top-0 right-0 h-full w-2 cursor-col-resize bg-transparent"
-          onMouseDown={onStartResize}
-        />
+        {!isMobileDrawer && (
+          <>
+            <Button
+              size="sm"
+              isIconOnly
+              fullWidth
+              radius="md"
+              onPress={onToggleCollapsed}
+              className="text-foreground h-auto w-full flex-none border-y border-black/6 bg-white/70 py-1 backdrop-blur-2xl hover:bg-white/85 dark:border-white/10 dark:bg-[#1b1e22]/60 dark:hover:bg-[#1b1e22]/80"
+            >
+              {isCollapsedVisual ? <RiArrowRightDoubleLine size={16} /> : <RiArrowLeftDoubleLine size={16} />}
+            </Button>
+            {!isTablet && (
+              <div
+                className="hover:bg-foreground/10 absolute top-0 right-0 h-full w-2 cursor-col-resize bg-transparent"
+                onMouseDown={onStartResize}
+              />
+            )}
+          </>
+        )}
       </div>
       <FavoritesEditModal
         mid={editingFavoriteId}

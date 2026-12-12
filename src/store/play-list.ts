@@ -12,6 +12,9 @@ import { getAudioUrl, getDashUrl, isUrlValid } from "@/common/utils/audio";
 import { beginPlayReport, endPlayReport, reportHeartbeat } from "@/common/utils/play-report";
 import { stripHtml } from "@/common/utils/str";
 import { formatUrlProtocol } from "@/common/utils/url";
+import { isIOS } from "@/platform/env";
+import { createIOSAudioAdapter, syncIOSNowPlayingMetadata, type IOSAudioAdapter } from "@/platform/ios-audio-adapter";
+import { onNativeEvent } from "@/platform/ios-bridge";
 import { getAudioSongInfo } from "@/service/audio-song-info";
 import { getWebInterfaceView } from "@/service/web-interface-view";
 
@@ -198,9 +201,17 @@ const updateMediaSession = ({ title, artist, cover }: { title: string; artist?: 
       artwork: cover ? [{ src: cover }] : [],
     });
   }
+
+  if (isIOS()) {
+    syncIOSNowPlayingMetadata({ title, artist, cover });
+  }
 };
 
 const createAudio = (): HTMLAudioElement => {
+  if (isIOS()) {
+    return createIOSAudioAdapter() as unknown as HTMLAudioElement;
+  }
+
   const audio = new Audio();
   audio.preload = "metadata";
   audio.controls = false;
@@ -209,6 +220,15 @@ const createAudio = (): HTMLAudioElement => {
 };
 
 export const audio = createAudio();
+
+let _nativeSeekUnsub: VoidFunction | null = null;
+let _iosFallbackTriedPlayId: string | null = null;
+
+const setAudioCodecHint = (codec?: string) => {
+  if (isIOS()) {
+    (audio as unknown as Partial<IOSAudioAdapter>).setCodecHint?.(codec);
+  }
+};
 
 /**
  * 新版随机（无放回随机 + 双向播放历史）：
@@ -442,7 +462,15 @@ const playAudioSafely = async () => {
     await audio.play();
   } catch (error) {
     if ((error as DOMException)?.name === "NotSupportedError") {
-      const refreshed = await refreshCurrentAudioSource();
+      const currentItem = usePlayList.getState?.().getPlayItem?.();
+      const shouldTryAACFallback =
+        isIOS() &&
+        Boolean(currentItem?.isLossless || currentItem?.isDolby) &&
+        _iosFallbackTriedPlayId !== currentItem?.id;
+      if (shouldTryAACFallback && currentItem?.id) {
+        _iosFallbackTriedPlayId = currentItem.id;
+      }
+      const refreshed = await refreshCurrentAudioSource(shouldTryAACFallback);
       if (refreshed) {
         try {
           await audio.play();
@@ -540,6 +568,7 @@ export const usePlayList = create<State & Action>()(
         const { playId, list } = get();
         const currentPlayItem = list.find(item => item.id === playId);
         if (currentPlayItem?.source === "local" && currentPlayItem?.audioUrl) {
+          setAudioCodecHint(undefined);
           if (audio.src !== currentPlayItem.audioUrl) {
             audio.src = currentPlayItem.audioUrl;
           }
@@ -550,6 +579,7 @@ export const usePlayList = create<State & Action>()(
           return;
         }
         if (isUrlValid(currentPlayItem?.audioUrl)) {
+          setAudioCodecHint(currentPlayItem?.isLossless ? "flac" : currentPlayItem?.isDolby ? "ec-3" : undefined);
           if (audio.src !== currentPlayItem.audioUrl) {
             audio.src = currentPlayItem.audioUrl;
           }
@@ -564,6 +594,7 @@ export const usePlayList = create<State & Action>()(
           const mvPlayData = await getDashUrl(currentPlayItem.bvid, currentPlayItem.cid);
           if (get().playId !== currentPlayItem.id) return;
           if (mvPlayData?.audioUrl) {
+            setAudioCodecHint(mvPlayData.audioCodecs);
             if (audio.src !== mvPlayData.audioUrl) {
               audio.src = mvPlayData.audioUrl;
               const currentTime = usePlayProgress.getState().currentTime;
@@ -596,6 +627,7 @@ export const usePlayList = create<State & Action>()(
           const musicPlayData = await getAudioUrl(currentPlayItem.sid);
           if (get().playId !== currentPlayItem.id) return;
           if (musicPlayData?.audioUrl) {
+            setAudioCodecHint(musicPlayData.audioCodecs);
             if (audio.src !== musicPlayData.audioUrl) {
               audio.src = musicPlayData.audioUrl;
               const currentTime = usePlayProgress.getState().currentTime;
@@ -863,6 +895,31 @@ export const usePlayList = create<State & Action>()(
               });
             }
 
+            if (isIOS()) {
+              _nativeSeekUnsub?.();
+              _nativeSeekUnsub = onNativeEvent<{ time?: number }>("player:seek", payload => {
+                if (typeof payload?.time === "number" && Number.isFinite(payload.time)) {
+                  get().seek(Math.round(payload.time * 100) / 100);
+                }
+              });
+
+              audio.onerror = () => {
+                const currentItem = get().getPlayItem?.();
+                if (
+                  currentItem?.type === "mv" &&
+                  (currentItem.isLossless || currentItem.isDolby) &&
+                  _iosFallbackTriedPlayId !== currentItem.id
+                ) {
+                  _iosFallbackTriedPlayId = currentItem.id;
+                  void refreshCurrentAudioSource(true).then(refreshed => {
+                    if (refreshed) {
+                      resetAudioAndPlay(audio.src);
+                    }
+                  });
+                }
+              };
+            }
+
             if (get().playId) {
               const playItem = get().list.find(item => item.id === get().playId);
               if (playItem) {
@@ -874,9 +931,9 @@ export const usePlayList = create<State & Action>()(
                 }
 
                 updateMediaSession({
-                  title: playItem.title,
+                  title: playItem.pageTitle || playItem.title,
                   artist: playItem.ownerName,
-                  cover: playItem.pageCover,
+                  cover: playItem.pageCover || playItem.cover,
                 });
               }
             }
@@ -1476,7 +1533,7 @@ export const usePlayList = create<State & Action>()(
   ),
 );
 
-async function refreshCurrentAudioSource(): Promise<boolean> {
+async function refreshCurrentAudioSource(forceHighFallback: boolean = false): Promise<boolean> {
   const { getPlayItem } = usePlayList.getState?.() ?? {};
   const playItem = getPlayItem?.();
 
@@ -1486,9 +1543,12 @@ async function refreshCurrentAudioSource(): Promise<boolean> {
 
   try {
     if (playItem.type === "mv" && playItem.bvid && playItem.cid) {
-      const mvPlayData = await getDashUrl(playItem.bvid, playItem.cid);
+      const mvPlayData = forceHighFallback
+        ? await getDashUrl(playItem.bvid, playItem.cid, "high")
+        : await getDashUrl(playItem.bvid, playItem.cid);
       if (usePlayList.getState().playId !== playItem.id) return false;
       if (mvPlayData?.audioUrl) {
+        setAudioCodecHint(mvPlayData.audioCodecs);
         audio.src = mvPlayData.audioUrl;
         usePlayList.setState(state => {
           const listItem = state.list.find(item => item.id === playItem.id);
@@ -1507,6 +1567,7 @@ async function refreshCurrentAudioSource(): Promise<boolean> {
       const musicPlayData = await getAudioUrl(playItem.sid);
       if (usePlayList.getState().playId !== playItem.id) return false;
       if (musicPlayData?.audioUrl) {
+        setAudioCodecHint(musicPlayData.audioCodecs);
         audio.src = musicPlayData.audioUrl;
         usePlayList.setState(state => {
           const listItem = state.list.find(item => item.id === playItem.id);
@@ -1539,8 +1600,9 @@ function resetAudioAndPlay(url: string) {
 // 切换歌曲时，更新当前播放的歌曲信息
 usePlayList.subscribe(async (state, prevState) => {
   if (state.playId !== prevState.playId) {
-    // 切歌时重置 stall 检测状态
+    // 切歌时重置 stall 检测状态与 iOS 降级标志
     resetStallState();
+    _iosFallbackTriedPlayId = null;
     if (!state.playId) {
       const prevPlayItem = prevState.list.find(item => item.id === prevState.playId);
       if (shouldReportPlayRecord(prevPlayItem)) {
@@ -1561,10 +1623,22 @@ usePlayList.subscribe(async (state, prevState) => {
         }
       }
       if (playItem?.source === "local" && playItem?.audioUrl && audio.paused) {
+        setAudioCodecHint(undefined);
+        updateMediaSession({
+          title: playItem.pageTitle || playItem.title,
+          artist: playItem.ownerName || "本地音乐",
+          cover: playItem.pageCover || playItem.cover,
+        });
         resetAudioAndPlay(playItem.audioUrl);
         return;
       }
       if (isUrlValid(playItem?.audioUrl) && audio.paused) {
+        setAudioCodecHint(playItem.isLossless ? "flac" : playItem.isDolby ? "ec-3" : undefined);
+        updateMediaSession({
+          title: playItem.pageTitle || playItem.title,
+          artist: playItem.ownerName,
+          cover: playItem.pageCover || playItem.cover,
+        });
         resetAudioAndPlay(playItem.audioUrl);
         return;
       }
@@ -1575,12 +1649,13 @@ usePlayList.subscribe(async (state, prevState) => {
           // 用户可能在请求期间已经切歌，旧请求不能再抢回播放/写错列表项
           if (usePlayList.getState().playId !== playItem.id) return;
           if (mvPlayData?.audioUrl) {
+            setAudioCodecHint(mvPlayData.audioCodecs);
             resetAudioAndPlay(mvPlayData?.audioUrl);
 
             updateMediaSession({
               title: playItem.pageTitle || playItem.title,
               artist: playItem.ownerName,
-              cover: playItem.pageCover,
+              cover: playItem.pageCover || playItem.cover,
             });
 
             usePlayList.setState(state => {
@@ -1610,12 +1685,13 @@ usePlayList.subscribe(async (state, prevState) => {
             const mvPlayData = await getDashUrl(playItem.bvid, firstMV.cid);
             if (usePlayList.getState().playId !== playItem.id) return;
             if (mvPlayData?.audioUrl) {
+              setAudioCodecHint(mvPlayData.audioCodecs);
               resetAudioAndPlay(mvPlayData?.audioUrl);
 
               updateMediaSession({
                 title: firstMV.pageTitle || firstMV.title,
                 artist: firstMV.ownerName,
-                cover: firstMV.pageCover,
+                cover: firstMV.pageCover || firstMV.cover,
               });
 
               usePlayList.setState(state => {
@@ -1664,12 +1740,13 @@ usePlayList.subscribe(async (state, prevState) => {
         const musicPlayData = await getAudioUrl(playItem.sid);
         if (usePlayList.getState().playId !== playItem.id) return;
         if (musicPlayData?.audioUrl) {
+          setAudioCodecHint(musicPlayData.audioCodecs);
           resetAudioAndPlay(musicPlayData?.audioUrl);
 
           updateMediaSession({
             title: playItem.title,
             artist: playItem.ownerName,
-            cover: playItem.pageCover,
+            cover: playItem.pageCover || playItem.cover,
           });
 
           usePlayList.setState(state => {

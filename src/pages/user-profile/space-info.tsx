@@ -80,15 +80,19 @@ const SpaceInfo = ({ spaceInfo, relationStats, relationWithMe, refreshRelation }
 
   return (
     <div
-      className="flex h-[200px] items-end justify-between space-x-8 bg-cover bg-center px-8 py-4 text-white bg-blend-multiply"
+      className="flex min-h-[168px] flex-col justify-end gap-4 bg-cover bg-center px-4 py-4 text-white bg-blend-multiply sm:h-[200px] sm:flex-row sm:items-end sm:justify-between sm:gap-0 sm:space-x-8 sm:px-8"
       style={{
         background: `linear-gradient(rgba(0,0,0,${overlayOpacity}), rgba(0,0,0,${overlayOpacity})), url(${spaceInfo?.top_photo_v2?.l_200h_img}) center/cover no-repeat`,
       }}
     >
-      <div className="flex min-w-0 grow items-end space-x-4">
-        <Avatar src={spaceInfo?.face} alt={spaceInfo?.name} className="h-[140px] w-[140px] flex-none shadow-lg" />
+      <div className="flex min-w-0 grow items-end space-x-3 sm:space-x-4">
+        <Avatar
+          src={spaceInfo?.face}
+          alt={spaceInfo?.name}
+          className="h-20 w-20 flex-none shadow-lg sm:h-[140px] sm:w-[140px]"
+        />
         <div className="flex min-w-0 flex-1 flex-col space-y-2">
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center space-x-2">
               {Boolean(spaceInfo?.official?.role) && (
                 <Tooltip closeDelay={0} content={spaceInfo?.official?.title}>
@@ -97,7 +101,9 @@ const SpaceInfo = ({ spaceInfo, relationStats, relationWithMe, refreshRelation }
                   </div>
                 </Tooltip>
               )}
-              <h1 className="text-xl font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">{spaceInfo?.name}</h1>
+              <h1 className="text-lg font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] sm:text-xl">
+                {spaceInfo?.name}
+              </h1>
             </div>
             {Boolean(spaceInfo?.vip?.status) && (
               <Image
@@ -107,19 +113,19 @@ const SpaceInfo = ({ spaceInfo, relationStats, relationWithMe, refreshRelation }
               />
             )}
           </div>
-          <p className="line-clamp-2 text-sm text-white/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+          <p className="line-clamp-2 text-xs text-white/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] sm:text-sm">
             {spaceInfo?.sign}
           </p>
         </div>
       </div>
-      <div className="flex flex-none items-center space-x-4">
+      <div className="flex flex-none flex-wrap items-center gap-3 sm:gap-0 sm:space-x-4">
         {Boolean(user?.isLogin) && !isSelf && (
           <AsyncButton
             variant="shadow"
             color={isFollow ? "success" : "default"}
             startContent={isFollow ? <RiCheckLine size={18} /> : <RiAddLine size={18} />}
             onPress={toggleFollow}
-            className="mt-2"
+            className="mt-1 sm:mt-2"
           >
             {isFollow ? "已关注" : "关注"}
           </AsyncButton>
@@ -128,8 +134,10 @@ const SpaceInfo = ({ spaceInfo, relationStats, relationWithMe, refreshRelation }
           ? stats.map((item, idx) => (
               <Fragment key={idx}>
                 <div className="flex flex-col items-center justify-center">
-                  <span className="text-lg font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">{item.value}</span>
-                  <span className="text-sm whitespace-nowrap text-white/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+                  <span className="text-base font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] sm:text-lg">
+                    {item.value}
+                  </span>
+                  <span className="text-xs whitespace-nowrap text-white/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] sm:text-sm">
                     {item.title}
                   </span>
                 </div>

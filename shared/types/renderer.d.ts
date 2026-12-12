@@ -1,5 +1,13 @@
 declare global {
-  type AppPlatForm = "macos" | "windows" | "linux";
+  type AppPlatForm = "macos" | "windows" | "linux" | "ios";
+
+  interface BiuIOSRuntime {
+    port: number;
+    version: string;
+    systemVersion: string;
+    deviceType: "iphone" | "ipad";
+    documentsDir: string;
+  }
 
   type StoreName = keyof StoreDataMap;
 
@@ -147,6 +155,14 @@ declare global {
 
   interface Window {
     electron: ElectronAPI;
+    __BIU_IOS__?: BiuIOSRuntime;
+    webkit?: {
+      messageHandlers?: {
+        biu?: {
+          postMessage: (message: unknown) => void;
+        };
+      };
+    };
   }
 }
 

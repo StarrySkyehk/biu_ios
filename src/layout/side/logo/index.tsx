@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { twMerge } from "tailwind-merge";
 
 import { ReactComponent as LogoIcon } from "@/assets/icons/logo.svg";
+import { isIOS } from "@/platform/env";
 
 const isMac = window.electron?.getPlatform() === "macos";
 
@@ -32,6 +33,7 @@ const Logo = ({ isCollapsed }: LogoProps) => {
           isCollapsed ? "px-0" : "pr-3 pl-4",
           isMac && !isFullScreen && "pt-8",
         )}
+        style={isIOS() ? { paddingTop: "max(0.75rem, var(--safe-top))" } : undefined}
       >
         <div
           className={twMerge("window-no-drag flex items-center", isCollapsed ? "justify-center" : "flex-1 space-x-2")}

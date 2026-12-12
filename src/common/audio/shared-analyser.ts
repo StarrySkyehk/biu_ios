@@ -1,13 +1,52 @@
+import { isIOS } from "@/platform/env";
 import { audio } from "@/store/play-list";
 
 let audioContext: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let source: MediaElementAudioSourceNode | null = null;
 let initAttempted = false;
+let iosSyntheticAnalyser: SharedAnalyser | null = null;
 
 interface SharedAnalyser {
   audioContext: AudioContext;
   analyser: AnalyserNode;
+}
+
+function getIOSSyntheticAnalyser(): SharedAnalyser {
+  if (iosSyntheticAnalyser) return iosSyntheticAnalyser;
+
+  const frequencyBinCount = 1024;
+  let phase = 0;
+
+  // iOS 原生使用 AVPlayer 后台播放，不能把 HTMLAudioElement 接到 Web Audio Graph
+  const fakeContext = {
+    state: "running",
+    sampleRate: 44100,
+    resume: async () => {},
+  } as unknown as AudioContext;
+
+  const fakeAnalyser = {
+    frequencyBinCount,
+    fftSize: frequencyBinCount * 2,
+    getByteFrequencyData: (array: Uint8Array) => {
+      if (audio.paused) {
+        array.fill(0);
+        return;
+      }
+      phase += 0.085;
+      const len = array.length;
+      for (let i = 0; i < len; i += 1) {
+        const norm = i / len;
+        const bass = Math.max(0, 1 - norm * 4.5);
+        const wave = 0.5 + 0.5 * Math.sin(phase * 1.9 + norm * 16) * Math.cos(phase * 0.7 - norm * 9);
+        const val = Math.round((45 + 155 * wave) * (0.28 + 0.72 * bass));
+        array[i] = Math.min(255, Math.max(0, val));
+      }
+    },
+  } as unknown as AnalyserNode;
+
+  iosSyntheticAnalyser = { audioContext: fakeContext, analyser: fakeAnalyser };
+  return iosSyntheticAnalyser;
 }
 
 /**
@@ -18,6 +57,10 @@ interface SharedAnalyser {
  * 第二次会抛 InvalidStateError，因此用 initAttempted 标志保证幂等。
  */
 export function getSharedAnalyser(): SharedAnalyser | null {
+  if (isIOS()) {
+    return getIOSSyntheticAnalyser();
+  }
+
   if (!initAttempted) {
     initAttempted = true;
     try {
@@ -51,6 +94,7 @@ export function getSharedAnalyser(): SharedAnalyser | null {
  * 浏览器策略要求由用户手势链路触发，此处只做被动 resume。
  */
 export function resumeSharedAnalyser(): void {
+  if (isIOS()) return;
   if (audioContext?.state === "suspended") {
     void audioContext.resume();
   }

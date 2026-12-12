@@ -8,7 +8,9 @@ import {
   type OverlayScrollbarsComponentRef,
 } from "overlayscrollbars-react";
 
+import { useViewport } from "@/common/hooks/use-viewport";
 import { useTheme } from "@/components/theme/use-theme";
+import { isIOS } from "@/platform/env";
 import { useSettings } from "@/store/settings";
 
 /** 毛玻璃导航栏悬浮时，主内容区滚动内容顶部预留高度 */
@@ -49,8 +51,10 @@ const ScrollContainer = ({
   const dwellTimerRef = useRef<number | null>(null);
   const dwellAnchorRef = useRef<DOMRect | null>(null);
   const { theme } = useTheme();
+  const { isMobile, isCompactPlaybar } = useViewport();
   const isDark = theme === "dark";
   const playbarCollapsed = useSettings(s => s.playbarCollapsed);
+  const ios = isIOS();
 
   const glassCls = isDark
     ? "border-white/10 bg-[#1b1e22]/60 shadow-[0_8px_30px_-8px_rgb(0_0_0/0.45)] hover:bg-[#1b1e22]/80"
@@ -141,6 +145,17 @@ const ScrollContainer = ({
     }
   };
 
+  const computedTopSpacer = ios ? `calc(${topSpacerHeight}px + var(--safe-top))` : topSpacerHeight;
+  const computedBottomSpacer = isMobile
+    ? `calc(${playbarCollapsed ? 72 : 136}px + var(--safe-bottom))`
+    : !playbarCollapsed
+      ? ios
+        ? `calc(${isCompactPlaybar ? 84 : PLAYBAR_SPACER_HEIGHT}px + var(--safe-bottom))`
+        : isCompactPlaybar
+          ? 84
+          : PLAYBAR_SPACER_HEIGHT
+      : 0;
+
   return (
     <OverlayScrollbarsComponent
       ref={scrollRef}
@@ -163,7 +178,7 @@ const ScrollContainer = ({
       {...props}
     >
       <>
-        {inMainContent && <div aria-hidden style={{ height: topSpacerHeight, flexShrink: 0 }} />}
+        {inMainContent && <div aria-hidden style={{ height: computedTopSpacer, flexShrink: 0 }} />}
         {children}
         <AnimatePresence>
           {enableBackToTop && showBackToTop && (
@@ -179,14 +194,16 @@ const ScrollContainer = ({
               role="button"
               tabIndex={0}
               aria-label="返回顶部"
-              className={`fixed right-10 bottom-[120px] z-20 flex size-10 cursor-pointer items-center justify-center rounded-full border backdrop-blur-2xl backdrop-saturate-150 transition-colors duration-200 ${glassCls}`}
+              className={`fixed z-20 flex size-10 cursor-pointer items-center justify-center rounded-full border backdrop-blur-2xl backdrop-saturate-150 transition-colors duration-200 ${
+                isMobile ? "right-4 bottom-[calc(140px+var(--safe-bottom))]" : "right-10 bottom-[120px]"
+              } ${glassCls}`}
             >
               <RiArrowUpSLine size={22} />
             </motion.div>
           )}
         </AnimatePresence>
-        {!playbarCollapsed && inMainContent && (
-          <div aria-hidden style={{ height: PLAYBAR_SPACER_HEIGHT, flexShrink: 0 }} />
+        {inMainContent && (isMobile || !playbarCollapsed) && (
+          <div aria-hidden style={{ height: computedBottomSpacer, flexShrink: 0 }} />
         )}
       </>
     </OverlayScrollbarsComponent>

@@ -29,6 +29,7 @@ import {
 import { ANIMATION_FPS_OPTIONS } from "@/common/audio/frame-rate";
 import FontSelect from "@/components/font-select";
 import UpdateCheckButton from "@/components/update-check-button";
+import { isIOS } from "@/platform/env";
 
 import ColorSettings from "./color-settings";
 import ImportExport from "./export-import";
@@ -48,12 +49,14 @@ export const SystemSettingsTab = ({
   latestVersion,
   setValue,
 }: SystemSettingsTabProps) => {
+  const ios = isIOS();
+
   return (
     <Form className="space-y-6">
       <h2>外观</h2>
       {/* 显示模式 */}
-      <div className="flex w-full items-center justify-between">
-        <div className="mr-6 space-y-1">
+      <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1 sm:mr-6">
           <div className="text-medium font-medium">数据显示样式</div>
           <div className="text-sm text-zinc-500">选择媒体内容的显示样式</div>
         </div>
@@ -102,8 +105,8 @@ export const SystemSettingsTab = ({
         />
       </div>
       {/* 主题模式 */}
-      <div className="flex w-full items-center justify-between">
-        <div className="mr-6 space-y-1">
+      <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1 sm:mr-6">
           <div className="text-medium font-medium">主题</div>
           <div className="text-sm text-zinc-500">选择浅色或深色主题</div>
         </div>
@@ -157,12 +160,12 @@ export const SystemSettingsTab = ({
         <ColorSettings control={control} />
       </div>
       {/* 字体选择 */}
-      <div className="flex w-full items-center justify-between">
-        <div className="mr-6 space-y-1">
+      <div className="flex w-full items-center justify-between gap-4">
+        <div className="mr-2 space-y-1 sm:mr-6">
           <div className="text-medium font-medium">字体</div>
           <div className="text-sm text-zinc-500">选择界面显示的字体</div>
         </div>
-        <div className="w-[180px]">
+        <div className="w-[150px] flex-none sm:w-[180px]">
           <Controller
             control={control}
             name="fontFamily"
@@ -201,12 +204,12 @@ export const SystemSettingsTab = ({
         </div>
       </div> */}
       {/* 全局圆角设置 */}
-      <div className="flex w-full items-center justify-between">
-        <div className="mr-6 space-y-1">
+      <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1 sm:mr-6">
           <div className="text-medium font-medium">圆角</div>
           <div className="text-sm text-zinc-500">调整界面控件的圆角大小</div>
         </div>
-        <div className="w-[360px]">
+        <div className="w-full sm:w-[320px]">
           <Controller
             control={control}
             name="borderRadius"
@@ -242,12 +245,12 @@ export const SystemSettingsTab = ({
         />
       </div>
       {/* 动画帧率上限 */}
-      <div className="flex w-full items-center justify-between">
-        <div className="mr-6 space-y-1">
+      <div className="flex w-full items-center justify-between gap-4">
+        <div className="mr-2 space-y-1 sm:mr-6">
           <div className="text-medium font-medium">动画帧率上限</div>
           <div className="text-sm text-zinc-500">限制视觉特效帧率，降低 GPU 使用率</div>
         </div>
-        <div className="w-[180px]">
+        <div className="w-[150px] flex-none sm:w-[180px]">
           <Controller
             control={control}
             name="animationFps"
@@ -271,60 +274,73 @@ export const SystemSettingsTab = ({
       </div>
       <Divider />
       <h2>下载</h2>
-      <div className="flex w-full items-center justify-between">
-        <div className="mr-6 space-y-1">
-          <div className="text-medium font-medium">下载目录</div>
-          <div className="text-sm text-zinc-500">选择音视频保存的位置</div>
+      {ios ? (
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <div className="text-medium font-medium">下载保存位置</div>
+            <div className="text-sm text-zinc-500">
+              iOS 版本会将音频下载至应用沙盒 Documents/BiuMusic，可在“本地音乐”中播放或分享导出
+            </div>
+          </div>
         </div>
-        <div className="w-[360px]">
-          <Controller
-            control={control}
-            name="downloadPath"
-            render={({ field }) => (
-              <div className="flex items-center space-x-1">
-                <Input isDisabled placeholder="选择文件夹" value={field.value} onValueChange={field.onChange} />
-                <Button
-                  variant="flat"
-                  onPress={async () => {
-                    const path = await window.electron.selectDirectory();
-                    if (path) setValue("downloadPath", path, { shouldDirty: true, shouldTouch: true });
-                  }}
-                >
-                  选择
-                </Button>
-              </div>
-            )}
-          />
-        </div>
-      </div>
+      ) : (
+        <>
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1 sm:mr-6">
+              <div className="text-medium font-medium">下载目录</div>
+              <div className="text-sm text-zinc-500">选择音视频保存的位置</div>
+            </div>
+            <div className="w-full sm:w-[360px]">
+              <Controller
+                control={control}
+                name="downloadPath"
+                render={({ field }) => (
+                  <div className="flex items-center space-x-1">
+                    <Input isDisabled placeholder="选择文件夹" value={field.value} onValueChange={field.onChange} />
+                    <Button
+                      variant="flat"
+                      onPress={async () => {
+                        const path = await window.electron.selectDirectory();
+                        if (path) setValue("downloadPath", path, { shouldDirty: true, shouldTouch: true });
+                      }}
+                    >
+                      选择
+                    </Button>
+                  </div>
+                )}
+              />
+            </div>
+          </div>
 
-      {/* FFmpeg 路径配置 */}
-      <div className="flex w-full items-center justify-between">
-        <div className="mr-6 space-y-1">
-          <div className="text-medium font-medium">FFmpeg 路径</div>
-          <div className="text-sm text-zinc-500">手动指定 FFmpeg 可执行文件路径</div>
-        </div>
-        <div className="w-[360px]">
-          <Controller
-            control={control}
-            name="ffmpegPath"
-            render={({ field }) => (
-              <div className="flex items-center space-x-1">
-                <Input isDisabled placeholder="自动检测" value={field.value} onValueChange={field.onChange} />
-                <Button
-                  variant="flat"
-                  onPress={async () => {
-                    const path = await window.electron.selectFile();
-                    if (path) setValue("ffmpegPath", path, { shouldDirty: true, shouldTouch: true });
-                  }}
-                >
-                  选择
-                </Button>
-              </div>
-            )}
-          />
-        </div>
-      </div>
+          {/* FFmpeg 路径配置 */}
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1 sm:mr-6">
+              <div className="text-medium font-medium">FFmpeg 路径</div>
+              <div className="text-sm text-zinc-500">手动指定 FFmpeg 可执行文件路径</div>
+            </div>
+            <div className="w-full sm:w-[360px]">
+              <Controller
+                control={control}
+                name="ffmpegPath"
+                render={({ field }) => (
+                  <div className="flex items-center space-x-1">
+                    <Input isDisabled placeholder="自动检测" value={field.value} onValueChange={field.onChange} />
+                    <Button
+                      variant="flat"
+                      onPress={async () => {
+                        const path = await window.electron.selectFile();
+                        if (path) setValue("ffmpegPath", path, { shouldDirty: true, shouldTouch: true });
+                      }}
+                    >
+                      选择
+                    </Button>
+                  </div>
+                )}
+              />
+            </div>
+          </div>
+        </>
+      )}
       <Divider />
       <h2>搜索</h2>
       {/* 显示搜索历史 */}
@@ -340,40 +356,46 @@ export const SystemSettingsTab = ({
         />
       </div>
 
-      <Divider />
-      <h2>系统</h2>
-      {/* 窗口关闭选项 */}
-      <div className="flex w-full items-center justify-between">
-        <div className="mr-6 space-y-1">
-          <div className="text-medium font-medium">窗口关闭</div>
-          <div className="text-sm text-zinc-500">选择窗口关闭时的行为</div>
-        </div>
-        <Controller
-          control={control}
-          name="closeWindowOption"
-          render={({ field }) => (
-            <RadioGroup orientation="horizontal" value={field.value} onValueChange={field.onChange}>
-              <Radio value="hide">隐藏到托盘</Radio>
-              <Radio value="exit">直接退出</Radio>
-            </RadioGroup>
-          )}
-        />
-      </div>
+      {!ios && (
+        <>
+          <Divider />
+          <h2>系统</h2>
+          {/* 窗口关闭选项 */}
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1 sm:mr-6">
+              <div className="text-medium font-medium">窗口关闭</div>
+              <div className="text-sm text-zinc-500">选择窗口关闭时的行为</div>
+            </div>
+            <Controller
+              control={control}
+              name="closeWindowOption"
+              render={({ field }) => (
+                <RadioGroup orientation="horizontal" value={field.value} onValueChange={field.onChange}>
+                  <Radio value="hide">隐藏到托盘</Radio>
+                  <Radio value="exit">直接退出</Radio>
+                </RadioGroup>
+              )}
+            />
+          </div>
 
-      {/* 开机自启动开关 */}
-      <div className="flex w-full items-center justify-between">
-        <div className="mr-6 space-y-1">
-          <div className="text-medium font-medium">开机自启动</div>
-          <div className="text-sm text-zinc-500">系统登录后自动启动应用</div>
-        </div>
-        <div className="flex w-[360px] justify-end">
-          <Controller
-            control={control}
-            name="autoStart"
-            render={({ field }) => <Switch disableAnimation isSelected={field.value} onValueChange={field.onChange} />}
-          />
-        </div>
-      </div>
+          {/* 开机自启动开关 */}
+          <div className="flex w-full items-center justify-between">
+            <div className="mr-6 space-y-1">
+              <div className="text-medium font-medium">开机自启动</div>
+              <div className="text-sm text-zinc-500">系统登录后自动启动应用</div>
+            </div>
+            <div className="flex justify-end sm:w-[360px]">
+              <Controller
+                control={control}
+                name="autoStart"
+                render={({ field }) => (
+                  <Switch disableAnimation isSelected={field.value} onValueChange={field.onChange} />
+                )}
+              />
+            </div>
+          </div>
+        </>
+      )}
 
       <Divider />
       <h2>关于应用</h2>

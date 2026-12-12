@@ -107,7 +107,7 @@ const FullScreenPlayerSettingsPanel = () => {
   }, [values?.spectrumColor, values?.lyricsColor, values?.backgroundColor, update]);
 
   return (
-    <div className="w-[400px] space-y-5 pb-2">
+    <div className="w-full max-w-[400px] space-y-5 pb-2">
       {/* 显示设置 */}
       <div className="space-y-3">
         <h3 className="text-small font-medium tracking-wider text-white/60 uppercase">显示</h3>

@@ -8,6 +8,7 @@ import Empty from "@/components/empty";
 import IconButton from "@/components/icon-button";
 import ScrollContainer, { type ScrollRefObject } from "@/components/scroll-container";
 import SearchButton from "@/components/search-button";
+import { isIOS } from "@/platform/env";
 import { useModalStore } from "@/store/modal";
 import { usePlayList } from "@/store/play-list";
 import { useSettings } from "@/store/settings";
@@ -26,6 +27,7 @@ const LocalMusicPage = () => {
   const scrollRef = useRef<ScrollRefObject | null>(null);
   const playId = usePlayList(s => s.playId);
   const playList = usePlayList(s => s.list);
+  const ios = isIOS();
 
   const playItem = useMemo(() => playList.find(item => item.id === playId), [playId, playList]);
 
@@ -96,6 +98,8 @@ const LocalMusicPage = () => {
     const next = Array.from(new Set([...(localDirs || []), dir]));
     updateSettings({ localMusicDirs: next });
     setSelectedDir("all");
+    const data = await window.electron.scanLocalMusic(next);
+    setList(data);
   };
 
   const removeSelectedDirectory = () => {
@@ -183,15 +187,15 @@ const LocalMusicPage = () => {
 
   return (
     <ScrollContainer ref={scrollRef} enableBackToTop className="h-full w-full px-4">
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-2 flex items-center justify-between gap-2">
         <h1 className="flex items-center space-x-1">本地音乐</h1>
         <div className="flex items-center space-x-1">
           <Button size="sm" variant="flat" startContent={<RiFolderAddLine size={18} />} onPress={addDirectory}>
-            添加目录
+            {ios ? "导入音乐" : "添加目录"}
           </Button>
         </div>
       </div>
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {Boolean(list.length) && (
             <Button color="primary" className="text-white" startContent={<RiPlayFill size={18} />} onPress={playAll}>
@@ -205,53 +209,57 @@ const LocalMusicPage = () => {
             </IconButton>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:flex-none">
           <SearchButton
             onSearch={val => {
               setKeyword(val);
             }}
           />
-          <Select
-            className="w-[200px]"
-            disallowEmptySelection
-            listboxProps={{
-              color: "primary",
-              hideSelectedIcon: true,
-            }}
-            items={[
-              { key: "all", label: "全部目录" },
-              ...(localDirs || []).map(dir => ({ key: dir, label: getDirName(dir) })),
-            ]}
-            selectedKeys={[selectedDir]}
-            onSelectionChange={keys => {
-              const v = Array.from(keys as Set<string>)[0];
-              setSelectedDir(v);
-            }}
-          >
-            {item => <SelectItem key={item.key}>{item.label as string}</SelectItem>}
-          </Select>
+          {!ios && (
+            <Select
+              className="w-full sm:w-[200px]"
+              disallowEmptySelection
+              listboxProps={{
+                color: "primary",
+                hideSelectedIcon: true,
+              }}
+              items={[
+                { key: "all", label: "全部目录" },
+                ...(localDirs || []).map(dir => ({ key: dir, label: getDirName(dir) })),
+              ]}
+              selectedKeys={[selectedDir]}
+              onSelectionChange={keys => {
+                const v = Array.from(keys as Set<string>)[0];
+                setSelectedDir(v);
+              }}
+            >
+              {item => <SelectItem key={item.key}>{item.label as string}</SelectItem>}
+            </Select>
+          )}
           <IconButton variant="flat" size="md" color="default" tooltip="刷新" onPress={rescan}>
             <RiRefreshLine size={18} />
           </IconButton>
-          <IconButton
-            tooltip="移除当前目录"
-            size="md"
-            variant="flat"
-            color="default"
-            isDisabled={selectedDir === "all"}
-            onPress={removeSelectedDirectory}
-          >
-            <RiDeleteBinLine size={18} />
-          </IconButton>
+          {!ios && (
+            <IconButton
+              tooltip="移除当前目录"
+              size="md"
+              variant="flat"
+              color="default"
+              isDisabled={selectedDir === "all"}
+              onPress={removeSelectedDirectory}
+            >
+              <RiDeleteBinLine size={18} />
+            </IconButton>
+          )}
         </div>
       </div>
-      <div className="text-foreground-500 grid w-full grid-cols-[40px_minmax(0,1fr)_100px_100px_100px_100px_40px] items-center gap-4 rounded-md px-2 py-1 text-xs">
+      <div className="text-foreground-500 grid w-full grid-cols-[28px_minmax(0,1fr)_52px_36px] items-center gap-2 rounded-md px-2 py-1 text-xs md:grid-cols-[40px_minmax(0,1fr)_100px_100px_100px_100px_40px] md:gap-4">
         <div className="text-center">#</div>
         <div>标题</div>
-        <div className="text-right">大小</div>
-        <div className="text-right">格式</div>
+        <div className="hidden text-right md:block">大小</div>
+        <div className="hidden text-right md:block">格式</div>
         <div className="text-right">时长</div>
-        <div className="text-right">创建时间</div>
+        <div className="hidden text-right md:block">创建时间</div>
         <div className="text-right" />
       </div>
       {filtered.length === 0 ? (

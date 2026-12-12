@@ -5,6 +5,7 @@ import { Button } from "@heroui/react";
 import { RiPlayFill } from "@remixicon/react";
 import clx from "classnames";
 
+import { useViewport } from "@/common/hooks/use-viewport";
 import { formatNumber } from "@/common/utils/number";
 import { formatDuration } from "@/common/utils/time";
 import Image from "@/components/image";
@@ -53,6 +54,7 @@ const MusicListItem = ({
   hidePubTime,
 }: Props) => {
   const navigate = useNavigate();
+  const { isTouchUI } = useViewport();
   const playId = usePlayList(state => state.playId);
   const list = usePlayList(state => state.list);
   const playItem = list.find(item => item.id === playId);
@@ -71,15 +73,16 @@ const MusicListItem = ({
         disableAnimation
         variant={isPlay ? "flat" : "light"}
         color={isPlay ? "primary" : "default"}
-        onDoubleClick={onPress}
+        onClick={isTouchUI ? onPress : undefined}
+        onDoubleClick={!isTouchUI ? onPress : undefined}
         className={clx(
           "group flex w-full items-center justify-between rounded-md",
           isCompact ? "h-9 min-h-9 min-w-0 px-0 text-sm" : "h-auto min-h-auto min-w-auto space-y-2 p-2",
         )}
       >
-        <div className={clx("grid w-full items-center gap-4", gridCols)}>
+        <div className={clx("grid w-full items-center gap-2 sm:gap-4", gridCols)}>
           {/* 1. 序号 */}
-          <div className="text-foreground-500 min-w-8 text-center text-xs tabular-nums">{index}</div>
+          <div className="text-foreground-500 min-w-7 text-center text-xs tabular-nums sm:min-w-8">{index}</div>
 
           {/* 2. 音乐信息 */}
           {isCompact ? (
@@ -129,7 +132,7 @@ const MusicListItem = ({
 
           {/* 3. UP名称 (Compact only) */}
           {isCompact && (
-            <div className="min-w-0 truncate">
+            <div className="hidden min-w-0 truncate sm:block">
               <span
                 className={clx("text-foreground-500 w-fit truncate text-sm", {
                   "cursor-pointer hover:underline": Boolean(upMid),
@@ -146,13 +149,15 @@ const MusicListItem = ({
           )}
 
           {/* 4. 播放量 */}
-          <div className="text-foreground-500 flex justify-end text-xs">
+          <div className="text-foreground-500 hidden justify-end text-xs sm:flex">
             {playCount !== undefined && playCount > 0 ? formatNumber(playCount) : "-"}
           </div>
 
           {/* 5. 投稿时间 */}
           {!hidePubTime && (
-            <div className="text-foreground-500 flex justify-end text-xs">{pubTime && <span>{pubTime}</span>}</div>
+            <div className="text-foreground-500 hidden justify-end text-xs sm:flex">
+              {pubTime && <span>{pubTime}</span>}
+            </div>
           )}
 
           {/* 6. 时长 */}
@@ -161,7 +166,7 @@ const MusicListItem = ({
           </div>
 
           {/* 7. 操作 */}
-          <div className="flex h-full items-center justify-end">
+          <div className="flex h-full items-center justify-end" onClick={e => e.stopPropagation()}>
             {Boolean(menus.length) && <OperationMenu items={menus} onAction={onMenuAction} />}
           </div>
         </div>

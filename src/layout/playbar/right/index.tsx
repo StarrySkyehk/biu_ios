@@ -7,6 +7,7 @@ import MusicPlayMode from "@/components/music-play-mode";
 import MusicRate from "@/components/music-rate";
 import MusicVolume from "@/components/music-volume";
 import OpenPlaylistDrawerButton from "@/components/open-playlist-drawer-button";
+import { isIOS } from "@/platform/env";
 import { usePlayList } from "@/store/play-list";
 import { useSettings } from "@/store/settings";
 
@@ -14,14 +15,15 @@ const RightControl = () => {
   const playId = usePlayList(s => s.playId);
   const getPlayItem = usePlayList(s => s.getPlayItem);
   const updateSettings = useSettings(s => s.update);
+  const ios = isIOS();
 
   return (
     <div className="flex h-full items-center justify-end gap-1">
       <MusicPlayMode />
-      <DesktopLyricsToggle />
+      {!ios && <DesktopLyricsToggle />}
       {Boolean(playId) && getPlayItem()?.source !== "local" && <MusicDownloadButton />}
       <OpenPlaylistDrawerButton />
-      <MusicVolume />
+      {!ios && <MusicVolume />}
       <MusicRate />
       <IconButton
         radius="full"

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
+import { getIOSProxyUrl, isIOS } from "@/platform/env";
+
 export type Rgb = { r: number; g: number; b: number };
 
 export type GlassEffectsProfile = {
@@ -64,6 +66,7 @@ function hexToRgb(hex: string): Rgb | null {
 }
 
 async function extractDominantColorFromImage(src: string): Promise<{ rgb: Rgb; luminance: number }> {
+  const loadSrc = isIOS() ? getIOSProxyUrl(src) : src;
   return await new Promise((resolve, reject) => {
     const img = new window.Image();
     img.crossOrigin = "anonymous";
@@ -129,7 +132,7 @@ async function extractDominantColorFromImage(src: string): Promise<{ rgb: Rgb; l
       });
     };
     img.onerror = () => reject(new Error("Image load failed"));
-    img.src = src;
+    img.src = loadSrc;
   });
 }
 
@@ -173,8 +176,9 @@ function cacheBlurredCover(src: string, url: string) {
 }
 
 async function buildBlurredCover(src: string): Promise<void> {
-  if (blurCache.has(src)) return;
+  if (blurCache.has(src) || isIOS()) return;
 
+  const loadSrc = isIOS() ? getIOSProxyUrl(src) : src;
   await new Promise<void>(resolve => {
     const img = new window.Image();
     img.crossOrigin = "anonymous";
@@ -192,7 +196,7 @@ async function buildBlurredCover(src: string): Promise<void> {
         canvas.width = cw;
         canvas.height = ch;
         const ctx = canvas.getContext("2d");
-        if (ctx) {
+        if (ctx && "filter" in ctx) {
           ctx.filter = `blur(${BLUR_PX}px)`;
           const ow = cw * BLUR_OVERSCAN;
           const oh = ch * BLUR_OVERSCAN;
@@ -207,7 +211,7 @@ async function buildBlurredCover(src: string): Promise<void> {
       resolve();
     };
     img.onerror = () => resolve();
-    img.src = src;
+    img.src = loadSrc;
   });
 }
 

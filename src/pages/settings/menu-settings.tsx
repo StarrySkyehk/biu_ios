@@ -19,9 +19,9 @@ const MenuSettings: React.FC<MenuSettingsProps> = ({ control }) => {
     <div className="space-y-6">
       <h2>设置侧边菜单项显示和隐藏</h2>
       <div className="w-full space-y-8">
-        <div className="flex w-full items-start space-x-[100px]">
-          <div className="text-medium font-medium">系统默认菜单</div>
-          <div className="max-w-[480px]">
+        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-start sm:gap-12">
+          <div className="text-medium font-medium sm:w-32 sm:flex-none">系统默认菜单</div>
+          <div className="max-w-[480px] flex-1">
             <Controller
               control={control}
               name="hiddenMenuKeys"
@@ -57,9 +57,9 @@ const MenuSettings: React.FC<MenuSettingsProps> = ({ control }) => {
 
         {user?.isLogin && (
           <>
-            <div className="flex w-full items-start space-x-[100px]">
-              <div className="text-medium font-medium">个人创建菜单</div>
-              <div className="max-w-[480px]">
+            <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-start sm:gap-12">
+              <div className="text-medium font-medium sm:w-32 sm:flex-none">个人创建菜单</div>
+              <div className="max-w-[480px] flex-1">
                 <Controller
                   control={control}
                   name="hiddenMenuKeys"
@@ -94,9 +94,9 @@ const MenuSettings: React.FC<MenuSettingsProps> = ({ control }) => {
                 />
               </div>
             </div>
-            <div className="flex w-full items-start space-x-[100px]">
-              <div className="text-medium font-medium">个人收藏菜单</div>
-              <div className="max-w-[480px]">
+            <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-start sm:gap-12">
+              <div className="text-medium font-medium sm:w-32 sm:flex-none">个人收藏菜单</div>
+              <div className="max-w-[480px] flex-1">
                 <Controller
                   control={control}
                   name="hiddenMenuKeys"

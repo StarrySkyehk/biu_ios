@@ -39,8 +39,8 @@ export const PlaybackSettingsTab = ({ audioQuality, control }: PlaybackSettingsT
         </div>
       )}
       {/* 音质选择 */}
-      <div className="flex w-full items-center justify-between">
-        <div className="mr-6 space-y-1">
+      <div className="flex w-full items-center justify-between gap-4">
+        <div className="mr-2 space-y-1 sm:mr-6">
           <div className="text-medium font-medium">音质偏好</div>
           <div className="text-sm text-zinc-500">
             {audioQuality === "auto" && "自动选择最高音质"}
@@ -50,7 +50,7 @@ export const PlaybackSettingsTab = ({ audioQuality, control }: PlaybackSettingsT
             {audioQuality === "low" && "60-80 kbps"}
           </div>
         </div>
-        <div className="w-[180px]">
+        <div className="w-[140px] flex-none sm:w-[180px]">
           <Controller
             control={control}
             name="audioQuality"

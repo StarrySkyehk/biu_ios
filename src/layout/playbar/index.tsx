@@ -1,13 +1,17 @@
 import { useMemo } from "react";
 
-import { RiArrowLeftSLine, RiMusic2Line, RiPauseFill, RiPlayFill } from "@remixicon/react";
+import { RiArrowLeftSLine, RiMusic2Line, RiPauseFill, RiPlayFill, RiSkipForwardFill } from "@remixicon/react";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
 
+import { useViewport } from "@/common/hooks/use-viewport";
 import IconButton from "@/components/icon-button";
 import Image from "@/components/image";
+import MarqueeText from "@/components/marquee-text";
+import OpenPlaylistDrawerButton from "@/components/open-playlist-drawer-button";
 import { useTheme } from "@/components/theme/use-theme";
 import { useModalStore } from "@/store/modal";
 import { usePlayList } from "@/store/play-list";
+import { usePlayProgress } from "@/store/play-progress";
 import { useSettings } from "@/store/settings";
 
 import Center from "./center";
@@ -51,13 +55,27 @@ const expandedVariants: Variants = {
   },
 };
 
+function CompactMobileProgress() {
+  const currentTime = usePlayProgress(s => s.currentTime);
+  const duration = usePlayList(s => s.duration);
+  const percent = duration && duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+
+  return (
+    <div className="bg-foreground/10 pointer-events-none absolute right-3 bottom-0 left-3 h-[2px] overflow-hidden rounded-full">
+      <div className="bg-primary h-full transition-[width] duration-200" style={{ width: `${percent}%` }} />
+    </div>
+  );
+}
+
 function PlayBar() {
   const playId = usePlayList(s => s.playId);
   const isPlaying = usePlayList(s => s.isPlaying);
   const togglePlay = usePlayList(s => s.togglePlay);
+  const next = usePlayList(s => s.next);
   const list = usePlayList(s => s.list);
   const openFullScreenPlayer = useModalStore(s => s.openFullScreenPlayer);
   const { theme } = useTheme();
+  const { isCompactPlaybar } = useViewport();
 
   const collapsed = useSettings(s => s.playbarCollapsed);
   const updateSettings = useSettings(s => s.update);
@@ -65,10 +83,79 @@ function PlayBar() {
   const isDark = theme === "dark";
 
   const containerCls = isDark
-    ? "border-white/10 bg-[#1b1e22]/60 shadow-[0_18px_50px_-12px_rgb(0_0_0/0.55)]"
-    : "border-black/6 bg-white/60 shadow-[0_16px_40px_-14px_rgb(0_0_0/0.18)]";
+    ? "border-white/10 bg-[#1b1e22]/75 shadow-[0_18px_50px_-12px_rgb(0_0_0/0.55)]"
+    : "border-black/6 bg-white/75 shadow-[0_16px_40px_-14px_rgb(0_0_0/0.18)]";
 
   const playItem = useMemo(() => list.find(item => item.id === playId), [list, playId]);
+  const isEmptyList = list.length === 0;
+  const isSingle = list.length <= 1;
+
+  if (isCompactPlaybar && !collapsed) {
+    return (
+      <div
+        className={`rounded-medium relative flex h-[64px] items-center justify-between gap-2 overflow-hidden border px-3 backdrop-blur-2xl ${containerCls}`}
+      >
+        <div
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5"
+          onClick={() => {
+            if (playItem) openFullScreenPlayer();
+          }}
+        >
+          <div className="rounded-medium flex-none overflow-hidden">
+            <Image
+              radius="none"
+              src={playItem?.pageCover || playItem?.cover}
+              width={44}
+              height={44}
+              params="96w_96h_1c.avif"
+              emptyPlaceholder={<RiMusic2Line size={20} />}
+            />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <MarqueeText active className="text-sm font-medium">
+              {playItem ? playItem.pageTitle || playItem.title : "暂无播放歌曲"}
+            </MarqueeText>
+            <span className="text-foreground-500 truncate text-xs">
+              {playItem
+                ? playItem.source === "local"
+                  ? "本地音乐"
+                  : playItem.ownerName || "未知"
+                : "点击歌曲开始播放"}
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-none items-center gap-1">
+          <IconButton
+            radius="full"
+            color="primary"
+            variant="solid"
+            isDisabled={isEmptyList}
+            onPress={togglePlay}
+            className="size-9 min-w-9 text-white"
+            aria-label={isPlaying ? "暂停" : "播放"}
+          >
+            {isPlaying ? (
+              <RiPauseFill size={18} className="text-white" />
+            ) : (
+              <RiPlayFill size={18} className="text-white" />
+            )}
+          </IconButton>
+          <IconButton
+            radius="full"
+            variant="light"
+            isDisabled={isSingle}
+            onPress={next}
+            className="size-8 min-w-8"
+            aria-label="下一首"
+          >
+            <RiSkipForwardFill size={18} />
+          </IconButton>
+          <OpenPlaylistDrawerButton />
+        </div>
+        <CompactMobileProgress />
+      </div>
+    );
+  }
 
   return (
     <AnimatePresence mode="wait" initial={false}>

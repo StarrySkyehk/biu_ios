@@ -6,6 +6,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import { normalizeAnimationFps } from "@/common/audio/frame-rate";
 import ScrollContainer from "@/components/scroll-container";
+import { isIOS } from "@/platform/env";
 import { useAppUpdateStore } from "@/store/app-update";
 import { useSettings } from "@/store/settings";
 
@@ -151,18 +152,20 @@ const useSystemSettingsForm = () => {
 
 const SettingsPage = () => {
   const system = useSystemSettingsForm();
+  const ios = isIOS();
 
   return (
     <ScrollContainer enableBackToTop className="h-full w-full">
-      <div className="m-auto mb-6 max-w-[900px] px-8 py-4">
+      <div className="m-auto mb-6 max-w-[900px] px-4 py-4 sm:px-8">
         <div className="space-y-6">
           <h1>设置</h1>
           <Tabs
             aria-label="设置选项"
             classNames={{
+              base: "max-w-full",
               panel: "px-1 py-0",
               cursor: "rounded-medium",
-              tabList: "bg-default-200/80 dark:bg-default-100/10",
+              tabList: "max-w-full overflow-x-auto bg-default-200/80 dark:bg-default-100/10",
             }}
           >
             <Tab key="system" title="常规设置">
@@ -171,18 +174,24 @@ const SettingsPage = () => {
             <Tab key="playback" title="播放">
               <PlaybackSettingsTab audioQuality={system.audioQuality} control={system.control} />
             </Tab>
-            <Tab key="desktopLyrics" title="桌面歌词">
-              <DesktopLyricsSettingsTab control={system.control} />
-            </Tab>
+            {!ios && (
+              <Tab key="desktopLyrics" title="桌面歌词">
+                <DesktopLyricsSettingsTab control={system.control} />
+              </Tab>
+            )}
             <Tab key="menu" title="菜单设置">
               <MenuSettings control={system.control} />
             </Tab>
-            <Tab key="shortcut" title="快捷键设置">
-              <ShortcutSettingsPage />
-            </Tab>
-            <Tab key="proxy" title="代理设置">
-              <ProxySettings control={system.control} />
-            </Tab>
+            {!ios && (
+              <Tab key="shortcut" title="快捷键设置">
+                <ShortcutSettingsPage />
+              </Tab>
+            )}
+            {!ios && (
+              <Tab key="proxy" title="代理设置">
+                <ProxySettings control={system.control} />
+              </Tab>
+            )}
           </Tabs>
         </div>
       </div>

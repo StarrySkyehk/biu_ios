@@ -52,16 +52,19 @@ const Login = ({ isOpen, onOpenChange }: Props) => {
     <Modal
       size="2xl"
       radius="md"
+      scrollBehavior="inside"
       isOpen={isOpen}
       isDismissable={false}
       onOpenChange={onOpenChange}
-      classNames={{ base: "bg-white/80 dark:bg-background/70 backdrop-blur-2xl backdrop-saturate-150" }}
+      classNames={{
+        base: "mx-3 max-w-[95vw] bg-white/80 dark:bg-background/70 backdrop-blur-2xl backdrop-saturate-150",
+      }}
     >
       <ModalContent>
-        <ModalBody className="flex-row items-center justify-center gap-8 py-8">
+        <ModalBody className="flex-col items-center justify-center gap-6 px-4 py-6 md:flex-row md:gap-8 md:px-6 md:py-8">
           <QrcodeLogin onClose={onClose} updateUserData={updateUserData} />
-          <Divider className="h-42" orientation="vertical" />
-          <div className="w-[320px]">
+          <Divider className="h-px w-full md:h-42 md:w-px" orientation="vertical" />
+          <div className="w-full md:w-[320px]">
             <Tabs
               aria-label="登录方式"
               classNames={{ cursor: "rounded-medium", tabContent: "text-lg font-medium mb-4" }}

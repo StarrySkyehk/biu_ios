@@ -1,22 +1,47 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { Drawer, DrawerBody, DrawerContent, Image, Modal, ModalBody, ModalContent, ModalHeader } from "@heroui/react";
-import { RiArrowDownSLine, RiArrowLeftSLine, RiArrowRightSLine, RiCloseLine, RiSettings3Line } from "@remixicon/react";
+import {
+  Chip,
+  Drawer,
+  DrawerBody,
+  DrawerContent,
+  Image,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalHeader,
+} from "@heroui/react";
+import {
+  RiArrowDownSLine,
+  RiArrowLeftSLine,
+  RiArrowRightSLine,
+  RiChat3Line,
+  RiCloseLine,
+  RiListCheck,
+  RiPlayList2Line,
+  RiSettings3Line,
+} from "@remixicon/react";
 import { useClickAway } from "ahooks";
 import clsx from "classnames";
 import { readableColor } from "color2k";
 import { useShallow } from "zustand/shallow";
 
 import { Themes } from "@/common/constants/theme";
+import { useViewport } from "@/common/hooks/use-viewport";
 import { hexToHsl, resolveTheme, isHex } from "@/common/utils/color";
 import AudioWaveform from "@/components/audio-waveform";
 import Lyrics from "@/components/lyrics";
 import UtilityControls from "@/components/lyrics/utility-controls";
+import MusicFavButton from "@/components/music-fav-button";
+import MusicThumb from "@/components/music-thumb";
+import { isIOS } from "@/platform/env";
+import { syncIOSTheme } from "@/platform/ios-audio-adapter";
 import { useFullScreenPlayerSettings } from "@/store/full-screen-player-settings";
 import { useModalStore } from "@/store/modal";
 import { usePlayList } from "@/store/play-list";
 import { useSettings } from "@/store/settings";
+import { useUser } from "@/store/user";
 
 import Empty from "../empty";
 import IconButton from "../icon-button";
@@ -40,6 +65,7 @@ const FullScreenPlayer = () => {
       list: state.list,
     })),
   );
+  const user = useUser(s => s.user);
   const primaryColor = useSettings(s => s.primaryColor);
   const themeMode = useSettings(s => s.themeMode);
   const { showLyrics, showSpectrum, showCover, showBlurredBackground, backgroundColor, spectrumColor, lyricsColor } =
@@ -56,9 +82,12 @@ const FullScreenPlayer = () => {
     );
   const playItem = list.find(item => item.id === playId);
   const isLocal = playItem?.source === "local";
+  const { isMobile, isTablet, isTouchUI } = useViewport();
+  const ios = isIOS();
 
   const [windowWidth, setWindowWidth] = useState(typeof window !== "undefined" ? window.innerWidth : 1000);
   const [windowHeight, setWindowHeight] = useState(typeof window !== "undefined" ? window.innerHeight : 800);
+  const [mobileView, setMobileView] = useState<"cover" | "lyrics">("cover");
   const [isPageListOpen, setIsPageListOpen] = useState(false);
   const [isPlayListOpen, setIsPlayListOpen] = useState(false);
   const [isCommentOpen, setIsCommentOpen] = useState(false);
@@ -125,24 +154,16 @@ const FullScreenPlayer = () => {
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isUiVisible && isSettingsOpen) {
+    if (!isUiVisible && !isTouchUI && isSettingsOpen) {
       setIsSettingsOpen(false);
     }
-  }, [isUiVisible, isSettingsOpen]);
+  }, [isUiVisible, isTouchUI, isSettingsOpen]);
 
   /**
    * 字号/偏移弹窗打开期间冻结自动隐藏，关闭后恢复普通计时。
-   *
-   * 调节时指针停在 body 级 portal 的弹窗上，DrawerBody 收不到 mousemove，
-   * 「静止 3 秒」的定时器会照常触发 —— `showControls` 变 false 后整个控制组
-   * 连同 Popover 和滑杆一起卸载，拖动中的滑杆随即丢失 pointer capture，
-   * 表现为「按钮闪一下、调整脱手」。
-   *
-   * 只冻结「正在操作」的这段时间：弹窗一关就重新起 3 秒表，鼠标不在动也一样，
-   * 免得控制栏关掉弹窗后永远挂着不消失。首次挂载（wasOpen=false）不主动起表，
-   * 保持原来的「打开播放器后等首次鼠标移动再计时」。
    */
   useEffect(() => {
+    if (isTouchUI) return;
     const wasOpen = wasLyricsControlsOpenRef.current;
     wasLyricsControlsOpenRef.current = isLyricsControlsOpen;
 
@@ -162,7 +183,7 @@ const FullScreenPlayer = () => {
     hideUiTimeoutRef.current = window.setTimeout(() => {
       setIsUiVisible(false);
     }, 3000);
-  }, [isLyricsControlsOpen, isSettingsOpen]);
+  }, [isLyricsControlsOpen, isSettingsOpen, isTouchUI]);
 
   const handleMouseEnter = () => {
     if (hideUiTimeoutRef.current) {
@@ -183,7 +204,7 @@ const FullScreenPlayer = () => {
   };
 
   const scheduleHideUi = (delay: number) => {
-    if (isSettingsOpen || isLyricsControlsOpen) return;
+    if (isTouchUI || isSettingsOpen || isLyricsControlsOpen) return;
     if (hideUiTimeoutRef.current) {
       window.clearTimeout(hideUiTimeoutRef.current);
     }
@@ -231,9 +252,56 @@ const FullScreenPlayer = () => {
 
   const appTheme = useMemo(() => resolveTheme(themeMode), [themeMode]);
 
+  useEffect(() => {
+    if (!ios) return;
+    if (isOpen) {
+      syncIOSTheme({
+        isDark: showBlurredBackground || appTheme === "dark",
+        lightContentStatusBar: showBlurredBackground || appTheme === "dark",
+      });
+    } else {
+      syncIOSTheme({
+        isDark: appTheme === "dark",
+        lightContentStatusBar: appTheme === "dark",
+      });
+    }
+  }, [appTheme, ios, isOpen, showBlurredBackground]);
+
   if (!playItem) return null;
 
-  const coverSize = Math.max(220, Math.min(windowWidth * 0.42, windowHeight * 0.42, 480));
+  const effectiveUiVisible = isTouchUI || isUiVisible;
+  const coverSize = isMobile
+    ? Math.max(200, Math.min(windowWidth * 0.74, windowHeight * 0.36, 320))
+    : isTablet && showLyrics
+      ? Math.max(180, Math.min(windowWidth * 0.34, windowHeight * 0.42, 400))
+      : Math.max(220, Math.min(windowWidth * 0.42, windowHeight * 0.42, 480));
+
+  const renderBlurredLayerImage = (blurredUrl: string | null, rawUrl?: string) => {
+    if (blurredUrl) {
+      return (
+        <div
+          className="absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url(${blurredUrl})`, opacity: 0.92 }}
+        />
+      );
+    }
+    if (rawUrl) {
+      return (
+        <div
+          className="absolute inset-0 bg-cover bg-center"
+          style={{
+            backgroundImage: `url(${rawUrl})`,
+            filter: "blur(36px) saturate(1.3)",
+            transform: "scale(1.18)",
+            opacity: 0.72,
+          }}
+        />
+      );
+    }
+    return null;
+  };
+
+  const showingMobileLyrics = isMobile && !isLocal && showLyrics && (mobileView === "lyrics" || !showCover);
 
   return (
     <Drawer
@@ -253,7 +321,7 @@ const FullScreenPlayer = () => {
         })}
         style={{
           ...themeVars,
-          cursor: isUiVisible ? "auto" : "none",
+          cursor: effectiveUiVisible ? "auto" : "none",
         }}
       >
         {onClose =>
@@ -261,7 +329,7 @@ const FullScreenPlayer = () => {
             <Empty />
           ) : (
             <DrawerBody
-              className="group/player relative flex flex-row gap-0 overflow-hidden bg-transparent p-0"
+              className="group/player relative flex flex-col gap-0 overflow-hidden bg-transparent p-0"
               onMouseEnter={handleMouseEnter}
               onMouseLeave={handleMouseLeave}
               onMouseMove={() => {
@@ -275,33 +343,19 @@ const FullScreenPlayer = () => {
                 <div aria-hidden className="absolute inset-0 -z-10" style={{ backgroundColor: backgroundColor }} />
               )}
               {showBlurredBackground && (
-                // 背景是静态图，非当前层用 visibility: hidden 而不是只给 opacity: 0 ——
-                // opacity:0 的层仍可能参与合成，visibility:hidden 才真正不绘制；
-                // visibility 用 0s 延迟到淡出结束再切，交叉淡入效果保持不变。
-                //
-                // 这里曾试过 `will-change: transform` 把背景提成独立合成层，想让它
-                // 「只光栅化一次」。实测无效：13.5% → 13.5%（背景图本身只占 0.4%，
-                // 毛玻璃 0.3%）。真正的成本源是频谱画布在抽屉子树里每帧触发整窗合成，
-                // 已在频谱那边用 Portal 移出抽屉解决，见下方 showSpectrum 的注释。
                 <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
                   <div
                     className="absolute inset-0"
                     style={{
                       opacity: activeBgLayer === "a" ? 1 : 0,
                       visibility: activeBgLayer === "a" ? "visible" : "hidden",
-                      // 进入时立刻可见再淡入；离开时先淡出，结束才切 visibility
                       transition:
                         activeBgLayer === "a"
                           ? `opacity ${effectsProfile.transitionMs}ms ease, visibility 0s linear 0s`
                           : `opacity ${effectsProfile.transitionMs}ms ease, visibility 0s linear ${effectsProfile.transitionMs}ms`,
                     }}
                   >
-                    {blurredA && (
-                      <div
-                        className="absolute inset-0 bg-cover bg-center"
-                        style={{ backgroundImage: `url(${blurredA})`, opacity: 0.92 }}
-                      />
-                    )}
+                    {renderBlurredLayerImage(blurredA, bgLayerA.coverSrc)}
                     <div className="absolute inset-0" style={{ background: bgLayerA.gradientBackground }} />
                   </div>
                   <div
@@ -315,24 +369,20 @@ const FullScreenPlayer = () => {
                           : `opacity ${effectsProfile.transitionMs}ms ease, visibility 0s linear ${effectsProfile.transitionMs}ms`,
                     }}
                   >
-                    {blurredB && (
-                      <div
-                        className="absolute inset-0 bg-cover bg-center"
-                        style={{ backgroundImage: `url(${blurredB})`, opacity: 0.92 }}
-                      />
-                    )}
+                    {renderBlurredLayerImage(blurredB, bgLayerB.coverSrc)}
                     <div className="absolute inset-0" style={{ background: bgLayerB.gradientBackground }} />
                   </div>
                 </div>
               )}
               <div
-                className={`absolute top-0 right-0 left-0 z-20 flex w-full items-center justify-between gap-2 px-4 py-4 transition-opacity duration-200 ${isUiVisible ? "opacity-100" : "pointer-events-none opacity-0"}`}
+                className={`absolute top-0 right-0 left-0 z-20 flex w-full items-center justify-between gap-2 px-3 py-3 transition-opacity duration-200 sm:px-4 sm:py-4 ${effectiveUiVisible ? "opacity-100" : "pointer-events-none opacity-0"}`}
+                style={ios ? { paddingTop: "calc(0.75rem + var(--safe-top))" } : undefined}
               >
-                <div className="window-no-drag flex items-center space-x-2 rounded-full border border-white/12 bg-black/25 py-1 pr-3 pl-1 shadow-[0_10px_30px_-10px_rgb(0_0_0/0.5)] backdrop-blur-xl">
+                <div className="window-no-drag flex min-w-0 items-center space-x-1 rounded-full border border-white/12 bg-black/25 py-1 pr-2 pl-1 shadow-[0_10px_30px_-10px_rgb(0_0_0/0.5)] backdrop-blur-xl sm:space-x-2 sm:pr-3">
                   <IconButton title="关闭弹窗" onPress={onClose} className="text-white">
                     <RiArrowDownSLine size={24} />
                   </IconButton>
-                  <h2 className="max-w-[40vw] truncate text-base font-medium text-white select-none">
+                  <h2 className="max-w-[36vw] truncate text-sm font-medium text-white select-none sm:max-w-[40vw] sm:text-base">
                     {playItem.pageTitle || playItem.title}
                   </h2>
                   <IconButton
@@ -351,67 +401,209 @@ const FullScreenPlayer = () => {
                     <RiSettings3Line size={20} />
                   </IconButton>
                 </div>
+
+                {isMobile && !isLocal && showCover && showLyrics && (
+                  <div className="flex flex-none items-center rounded-full border border-white/12 bg-black/25 p-0.5 text-xs backdrop-blur-xl">
+                    <button
+                      type="button"
+                      onClick={() => setMobileView("cover")}
+                      className={clsx(
+                        "rounded-full px-3 py-1 transition-colors",
+                        mobileView === "cover" ? "bg-white/25 font-semibold text-white" : "text-white/70",
+                      )}
+                    >
+                      封面
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMobileView("lyrics")}
+                      className={clsx(
+                        "rounded-full px-3 py-1 transition-colors",
+                        mobileView === "lyrics" ? "bg-white/25 font-semibold text-white" : "text-white/70",
+                      )}
+                    >
+                      歌词
+                    </button>
+                  </div>
+                )}
+
                 {/* 封面关闭时：播放器胶囊紧贴窗口控制按钮右侧 */}
                 <div className="flex items-center gap-2">
-                  {!isLocal && !showCover && <PlayerCapsule compact />}
-                  <div className="window-no-drag flex items-center rounded-full border border-white/12 bg-black/25 px-1 backdrop-blur-xl">
-                    {platform === "linux" || platform === "windows" ? <WindowAction /> : null}
-                  </div>
+                  {!isMobile && !isLocal && !showCover && <PlayerCapsule compact />}
+                  {(platform === "linux" || platform === "windows") && (
+                    <div className="window-no-drag flex items-center rounded-full border border-white/12 bg-black/25 px-1 backdrop-blur-xl">
+                      <WindowAction />
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="flex h-full w-full items-center justify-center">
-                {!isLocal && showCover && (
-                  <div
-                    className={clsx(
-                      "flex h-full w-full items-center px-12",
-                      showLyrics ? "justify-end" : "justify-center",
-                    )}
-                  >
-                    <div className="flex flex-col items-center gap-6">
-                      <Image
-                        src={coverSrc}
-                        radius="lg"
-                        className="transition-shadow ease-out"
-                        classNames={{
-                          wrapper: "pointer-events-none",
-                          img: "w-full h-full object-cover select-none pointer-events-none",
-                        }}
-                        style={{
-                          width: coverSize,
-                          height: coverSize,
-                          boxShadow: `0 28px 90px -35px rgb(var(--glow-rgb) / 0.55), 0 10px 32px -18px rgb(0 0 0 / 0.55)`,
-                          transition: `box-shadow ${effectsProfile.transitionMs}ms ease`,
-                          aspectRatio: "1 / 1",
-                        }}
+              {isMobile ? (
+                <div
+                  className="flex h-full w-full flex-col items-center justify-between px-4"
+                  style={{
+                    paddingTop: ios ? "calc(4.5rem + var(--safe-top))" : "4.5rem",
+                    paddingBottom: ios ? "calc(1.25rem + var(--safe-bottom))" : "1.25rem",
+                  }}
+                >
+                  {showingMobileLyrics ? (
+                    <div className="min-h-0 w-full flex-1 py-2">
+                      <Lyrics
+                        color={lyricsColor}
+                        centered
+                        mobileMode
+                        showControls={effectiveUiVisible}
+                        onOpenComments={playItem.type === "mv" ? openComments : undefined}
+                        onSearchOpenChange={setIsLyricsSearchOpen}
+                        onControlsOpenChange={setIsLyricsControlsOpen}
                       />
-                      {/* 封面下方：播放控件胶囊（不自动隐藏） */}
-                      <PlayerCapsule />
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-4">
+                      {!isLocal && showCover && (
+                        <div
+                          className={clsx(showLyrics && "cursor-pointer")}
+                          onClick={() => {
+                            if (showLyrics) setMobileView("lyrics");
+                          }}
+                        >
+                          <Image
+                            src={coverSrc}
+                            radius="lg"
+                            className="transition-shadow ease-out"
+                            classNames={{
+                              wrapper: "pointer-events-none",
+                              img: "w-full h-full object-cover select-none pointer-events-none",
+                            }}
+                            style={{
+                              width: coverSize,
+                              height: coverSize,
+                              boxShadow: `0 24px 70px -28px rgb(var(--glow-rgb) / 0.55), 0 10px 30px -16px rgb(0 0 0 / 0.55)`,
+                              transition: `box-shadow ${effectsProfile.transitionMs}ms ease`,
+                              aspectRatio: "1 / 1",
+                            }}
+                          />
+                        </div>
+                      )}
+                      <div className="flex w-full max-w-sm flex-col items-center gap-1 px-2 text-center">
+                        <div className="flex max-w-full items-center gap-1.5">
+                          <h3 className="truncate text-lg font-bold text-white">
+                            {playItem.pageTitle || playItem.title}
+                          </h3>
+                          {Boolean(playItem.isLossless) && (
+                            <Chip size="sm" className="h-5 px-1 text-[10px]">
+                              无损
+                            </Chip>
+                          )}
+                          {Boolean(playItem.isDolby) && (
+                            <Chip size="sm" className="h-5 px-1 text-[10px]">
+                              杜比
+                            </Chip>
+                          )}
+                        </div>
+                        <span className="truncate text-sm text-white/70">
+                          {isLocal ? "本地音乐" : playItem.ownerName || "未知"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 rounded-full border border-white/12 bg-black/25 px-3 py-1 backdrop-blur-xl">
+                        <IconButton
+                          title="播放列表"
+                          className="text-white"
+                          onPress={() => {
+                            setIsPageListOpen(false);
+                            setIsPlayListOpen(true);
+                          }}
+                        >
+                          <RiPlayList2Line size={18} />
+                        </IconButton>
+                        {playItem.hasMultiPart && (
+                          <IconButton
+                            title="分集列表"
+                            className="text-white"
+                            onPress={() => {
+                              setIsPlayListOpen(false);
+                              setIsPageListOpen(true);
+                            }}
+                          >
+                            <RiListCheck size={18} />
+                          </IconButton>
+                        )}
+                        {playItem.type === "mv" && !isLocal && (
+                          <IconButton title="评论" className="text-white" onPress={openComments}>
+                            <RiChat3Line size={18} />
+                          </IconButton>
+                        )}
+                        {Boolean(user?.isLogin) && !isLocal && (
+                          <>
+                            <MusicFavButton />
+                            <MusicThumb />
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
-                {!isLocal && showLyrics && (
-                  <div
-                    className={clsx(
-                      "h-full w-full overflow-hidden py-24 pr-[130px] pl-12",
-                      !showCover ? "flex items-center justify-center" : "",
-                    )}
-                  >
-                    <Lyrics
-                      color={lyricsColor}
-                      centered={!showCover}
-                      showControls={isUiVisible}
-                      onOpenComments={playItem.type === "mv" ? openComments : undefined}
-                      onSearchOpenChange={setIsLyricsSearchOpen}
-                      onControlsOpenChange={setIsLyricsControlsOpen}
-                    />
+                  <div className="flex w-full max-w-md flex-none flex-col items-center gap-3 pt-2">
+                    <div className="w-full px-1">
+                      <FullScreenProgressBar isDisabled={false} />
+                    </div>
+                    <PlayerCapsule compact={showingMobileLyrics} />
                   </div>
-                )}
-              </div>
+                </div>
+              ) : (
+                <div className="flex h-full w-full items-center justify-center">
+                  {!isLocal && showCover && (
+                    <div
+                      className={clsx(
+                        "flex h-full w-full items-center px-6 lg:px-12",
+                        showLyrics ? "justify-end" : "justify-center",
+                      )}
+                    >
+                      <div className="flex flex-col items-center gap-6">
+                        <Image
+                          src={coverSrc}
+                          radius="lg"
+                          className="transition-shadow ease-out"
+                          classNames={{
+                            wrapper: "pointer-events-none",
+                            img: "w-full h-full object-cover select-none pointer-events-none",
+                          }}
+                          style={{
+                            width: coverSize,
+                            height: coverSize,
+                            boxShadow: `0 28px 90px -35px rgb(var(--glow-rgb) / 0.55), 0 10px 32px -18px rgb(0 0 0 / 0.55)`,
+                            transition: `box-shadow ${effectsProfile.transitionMs}ms ease`,
+                            aspectRatio: "1 / 1",
+                          }}
+                        />
+                        {/* 封面下方：播放控件胶囊（不自动隐藏） */}
+                        <PlayerCapsule />
+                      </div>
+                    </div>
+                  )}
+
+                  {!isLocal && showLyrics && (
+                    <div
+                      className={clsx(
+                        "h-full w-full overflow-hidden py-24 pr-[88px] pl-6 lg:pr-[130px] lg:pl-12",
+                        !showCover ? "flex items-center justify-center" : "",
+                      )}
+                    >
+                      <Lyrics
+                        color={lyricsColor}
+                        centered={!showCover}
+                        showControls={effectiveUiVisible}
+                        onOpenComments={playItem.type === "mv" ? openComments : undefined}
+                        onSearchOpenChange={setIsLyricsSearchOpen}
+                        onControlsOpenChange={setIsLyricsControlsOpen}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* 歌词未显示或本地曲目时：常驻工具组（评论 + 音量）仍显示 */}
-              {isUiVisible && (!showLyrics || isLocal) && (
+              {!isMobile && effectiveUiVisible && (!showLyrics || isLocal) && (
                 <div className="pointer-events-none absolute inset-0 z-20 flex items-end justify-end px-12 py-24">
                   <div className="pointer-events-auto mr-[2px] mb-[75px]">
                     <UtilityControls onOpenComments={playItem.type === "mv" ? openComments : undefined} />
@@ -419,22 +611,8 @@ const FullScreenPlayer = () => {
                 </div>
               )}
 
-              {showSpectrum &&
-                // 频谱画布必须渲染到 body 上，不能用普通子节点。
-                //
-                // 抽屉根节点（HeroUI DrawerContent）是 `overflow: auto` 的全屏滚动容器，
-                // 里面任何一帧重绘都会连带整块 1920×1080 重新合成。实测：同一块
-                // 1420×50、同样 30fps 绘制的画布，放在抽屉里 GPU 13.53%，挂到 body 上
-                // 只有 2.65% —— 视觉位置完全一致（都是 (250, 990)），差 5 倍。
-                // 而且降帧率无效：60fps→5fps GPU 只从 9.5% 变到 10.8%，停掉才归零，
-                // 说明成本是「每次更新触发一次整窗合成」，与频率无关。
-                //
-                // 之前试过 will-change / contain / isolation / position:fixed，全部无效
-                // （13.5% → 13.5%）；只有真正离开抽屉的 DOM 子树才有用，所以这里用 Portal。
-                //
-                // 代价是它不再属于抽屉的层叠上下文，会盖在弹窗上面，所以下面的
-                // 评论面板/设置/歌词搜索打开时先把它摘掉 —— 上游这几种情况下
-                // 频谱本来就压在面板下面看不见，视觉一致。
+              {!isMobile &&
+                showSpectrum &&
                 !isCommentOpen &&
                 !isSettingsOpen &&
                 !isLyricsSearchOpen &&
@@ -445,16 +623,16 @@ const FullScreenPlayer = () => {
                       position: "fixed",
                       left: 0,
                       right: 0,
-                      bottom: isUiVisible ? 20 : 8,
+                      bottom: ios ? "calc(16px + var(--safe-bottom))" : effectiveUiVisible ? 20 : 8,
                       zIndex: 60,
                       transition: "bottom 300ms ease",
                     }}
                   >
                     <div className="max-w-8xl mx-auto flex w-full justify-center px-6">
                       <AudioWaveform
-                        width={Math.min(1400, Math.max(600, Math.round(windowWidth * 0.85)))}
+                        width={Math.min(1400, Math.max(320, Math.round(windowWidth * 0.85)))}
                         height={30}
-                        barCount={Math.max(80, Math.min(200, Math.round((windowWidth * 0.85) / 4)))}
+                        barCount={Math.max(60, Math.min(200, Math.round((windowWidth * 0.85) / 4)))}
                         barColor={spectrumColor || "currentColor"}
                       />
                     </div>
@@ -462,18 +640,21 @@ const FullScreenPlayer = () => {
                   document.body,
                 )}
 
-              {/* 底部进度条：贴紧窗口最底部，带辉光 */}
-              <div
-                className={clsx(
-                  "absolute inset-x-0 bottom-0 z-40 transition-opacity duration-300 ease-out",
-                  isUiVisible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
-                )}
-              >
-                <FullScreenProgressBar isDisabled={!isUiVisible} />
-              </div>
+              {/* 底部进度条：贴紧窗口最底部，带辉光（桌面/iPad，iPhone 竖屏使用内嵌进度条） */}
+              {!isMobile && (
+                <div
+                  className={clsx(
+                    "absolute inset-x-0 bottom-0 z-40 transition-opacity duration-300 ease-out",
+                    effectiveUiVisible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+                  )}
+                  style={ios ? { paddingBottom: "var(--safe-bottom)" } : undefined}
+                >
+                  <FullScreenProgressBar isDisabled={!effectiveUiVisible} />
+                </div>
+              )}
 
               {/* 右侧：分集列表按钮，箭头 < */}
-              {isUiVisible && playItem.hasMultiPart && !isPageListOpen && (
+              {!isMobile && effectiveUiVisible && playItem.hasMultiPart && !isPageListOpen && (
                 <div className="absolute top-1/2 right-0 z-20 -translate-y-1/2">
                   <IconButton
                     className="h-24 w-6 min-w-0 rounded-l-xl rounded-r-none bg-white/10 px-0 backdrop-blur-md transition-colors hover:bg-white/20"
@@ -499,14 +680,14 @@ const FullScreenPlayer = () => {
                     : "pointer-events-none invisible translate-x-full opacity-0"
                 }`}
                 style={{
-                  width: 280,
+                  width: "min(86vw, 280px)",
                   height: "min(60vh, 420px)",
                 }}
                 onClose={() => setIsPageListOpen(false)}
               />
 
               {/* 左侧：播放列表按钮，箭头 > */}
-              {isUiVisible && !isPlayListOpen && (
+              {!isMobile && effectiveUiVisible && !isPlayListOpen && (
                 <div className="absolute top-1/2 left-0 z-20 -translate-y-1/2">
                   <IconButton
                     className="h-24 w-6 min-w-0 rounded-l-none rounded-r-xl bg-white/10 px-0 backdrop-blur-md transition-colors hover:bg-white/20"
@@ -532,7 +713,7 @@ const FullScreenPlayer = () => {
                     : "pointer-events-none invisible -translate-x-full opacity-0"
                 }`}
                 style={{
-                  width: 320,
+                  width: "min(88vw, 320px)",
                   height: "min(60vh, 420px)",
                 }}
                 onClose={() => setIsPlayListOpen(false)}
@@ -548,6 +729,7 @@ const FullScreenPlayer = () => {
                 }`}
                 style={{
                   height: "min(80vh, 700px)",
+                  paddingBottom: ios ? "var(--safe-bottom)" : undefined,
                   borderRadius: "var(--heroui-radius-medium) var(--heroui-radius-medium) 0 0",
                 }}
                 onClose={() => setIsCommentOpen(false)}
@@ -563,7 +745,7 @@ const FullScreenPlayer = () => {
                 hideCloseButton
                 isDismissable
                 classNames={{
-                  base: "bg-black/25 backdrop-blur-2xl backdrop-saturate-150 border border-white/12 shadow-[0_10px_30px_-10px_rgb(0_0_0/0.5)]",
+                  base: "bg-black/25 backdrop-blur-2xl backdrop-saturate-150 border border-white/12 shadow-[0_10px_30px_-10px_rgb(0_0_0/0.5)] mx-3",
                 }}
                 className="text-white"
                 style={{

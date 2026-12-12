@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger, Slider } from "@heroui/react";
 import { RiChat3Line, RiVolumeDownLine, RiVolumeMuteLine, RiVolumeUpLine } from "@remixicon/react";
 
+import { isIOS } from "@/platform/env";
 import { usePlayList } from "@/store/play-list";
 
 import IconButton from "../icon-button";
@@ -105,22 +106,28 @@ interface UtilityControlsProps {
 }
 
 /** 播放器常驻工具组：查看评论 + 音量调节（不随歌词显隐） */
-const UtilityControls = ({ onOpenComments }: UtilityControlsProps) => {
+const UtilityControls = ({ onOpenComments, horizontal = false }: UtilityControlsProps & { horizontal?: boolean }) => {
+  const ios = isIOS();
+
+  if (!onOpenComments && ios) {
+    return null;
+  }
+
   return (
-    <div className="pointer-events-auto flex flex-col items-center gap-3">
+    <div className={`pointer-events-auto flex ${horizontal ? "flex-row" : "flex-col"} items-center gap-3`}>
       {onOpenComments && (
         <IconButton
           type="button"
           aria-label="查看评论"
           tooltip="查看评论"
-          tooltipProps={{ placement: "left" }}
+          tooltipProps={{ placement: horizontal ? "top" : "left" }}
           className="bg-foreground/10 text-foreground/50 hover:bg-foreground/20 hover:text-foreground min-w-0 rounded-full text-xs font-semibold"
           onPress={onOpenComments}
         >
           <RiChat3Line size={16} />
         </IconButton>
       )}
-      <VolumeControl />
+      {!ios && <VolumeControl />}
     </div>
   );
 };

@@ -4,6 +4,8 @@ import { Button, addToast } from "@heroui/react";
 import { RiExportFill, RiImportFill } from "@remixicon/react";
 import { merge } from "es-toolkit/object";
 
+import { isIOS } from "@/platform/env";
+import { shareIOSTextFile } from "@/platform/ios-audio-adapter";
 import { useSettings } from "@/store/settings";
 import { defaultAppSettings } from "@shared/settings/app-settings";
 import { StoreNameMap } from "@shared/store";
@@ -16,13 +18,22 @@ const ImportExport = () => {
   const handleExport = async () => {
     try {
       const settingStore = await window.electron.getStore(StoreNameMap.AppSettings);
-      const blob = new Blob([JSON.stringify(settingStore?.appSettings ?? defaultAppSettings, null, 2)], {
+      const content = JSON.stringify(settingStore?.appSettings ?? defaultAppSettings, null, 2);
+      const filename = `biu-settings-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+
+      if (isIOS()) {
+        await shareIOSTextFile(filename, content);
+        addToast({ title: "已打开分享菜单", description: "可保存 JSON 配置到“文件”或 AirDrop", color: "success" });
+        return;
+      }
+
+      const blob = new Blob([content], {
         type: "application/json",
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `biu-settings-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();

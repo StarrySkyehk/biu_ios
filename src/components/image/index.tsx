@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Image as HeroImage, type ImageProps } from "@heroui/react";
 import { RiFileImageLine } from "@remixicon/react";
 import { twMerge } from "tailwind-merge";
 
 import { formatUrlProtocol } from "@/common/utils/url";
+import { getIOSProxyUrl, isIOS } from "@/platform/env";
 
 interface Props extends ImageProps {
   params?: string;
@@ -13,11 +14,19 @@ interface Props extends ImageProps {
 
 const Image = ({ params, width, height, src, className, emptyPlaceholder, ...rest }: Props) => {
   const [isError, setIsError] = useState(false);
+  const [useProxyFallback, setUseProxyFallback] = useState(false);
+
+  useEffect(() => {
+    setIsError(false);
+    setUseProxyFallback(false);
+  }, [src]);
+
   const formatSrc = formatUrlProtocol(src);
-  const finalSrc =
+  const rawSrc =
     params && formatSrc && formatSrc.includes("/bfs/") && !formatSrc.includes("@")
       ? `${formatSrc}@${params}`
       : formatSrc;
+  const finalSrc = useProxyFallback && rawSrc ? getIOSProxyUrl(rawSrc) : rawSrc;
 
   if (!src || isError) {
     return (
@@ -35,7 +44,12 @@ const Image = ({ params, width, height, src, className, emptyPlaceholder, ...res
       width={width}
       height={height}
       src={finalSrc}
+      referrerPolicy="no-referrer"
       onError={() => {
+        if (isIOS() && !useProxyFallback && rawSrc && !rawSrc.startsWith("data:")) {
+          setUseProxyFallback(true);
+          return;
+        }
         setIsError(true);
       }}
       className={twMerge("object-cover", className)}

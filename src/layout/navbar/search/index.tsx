@@ -45,12 +45,14 @@ const SearchInput: React.FC<SearchInputProps> = ({ onFocusChange }) => {
     const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    const panelWidth = Math.min(360, Math.max(240, window.innerWidth - 24));
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - panelWidth - 12));
     setPanelStyle({
       position: "fixed",
       top: rect.bottom + 4,
-      left: rect.left,
-      width: 360,
-      maxHeight: "80dvh",
+      left,
+      width: panelWidth,
+      maxHeight: "65dvh",
       zIndex: 100,
     });
   };
@@ -88,7 +90,7 @@ const SearchInput: React.FC<SearchInputProps> = ({ onFocusChange }) => {
   };
 
   return (
-    <div ref={containerRef} className="relative w-[280px]">
+    <div ref={containerRef} className="relative min-w-0 flex-1 sm:w-[280px] sm:flex-none">
       <Input
         ref={inputRef}
         value={value}
@@ -102,6 +104,7 @@ const SearchInput: React.FC<SearchInputProps> = ({ onFocusChange }) => {
         }}
         onBlur={handleBlur}
         onFocus={() => {
+          updatePanelPosition();
           setOpen(true);
           onFocusChange?.(true);
         }}

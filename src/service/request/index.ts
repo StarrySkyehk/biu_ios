@@ -5,6 +5,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 
+import { getIOSProxyUrl, isIOS, unwrapIOSProxyUrl } from "@/platform/env";
 import { useBBPTokenStore } from "@/store/bbp-token";
 
 import { requestInterceptors } from "./request-interceptors";
@@ -13,6 +14,33 @@ import { geetestInterceptors } from "./response-interceptors";
 const axiosConfig: CreateAxiosDefaults = {
   timeout: 30000,
   withCredentials: true,
+};
+
+/**
+ * iOS WKWebView 请求代理拦截器：
+ * Axios request interceptor 按后进先出（LIFO）执行，因此必须最先注册，
+ * 以便在其他拦截器写入 csrf / wbi / auth 后再把最终完整 URL 改写到原生本地代理。
+ */
+export const iosProxyRequestInterceptor = (config: InternalAxiosRequestConfig) => {
+  if (!isIOS()) return config;
+
+  const rawUrl = unwrapIOSProxyUrl(config.url || "");
+  const isAbsoluteRaw = /^https?:\/\//i.test(rawUrl) || rawUrl.startsWith("//");
+  const fullTargetUrl = axios.getUri({
+    baseURL: isAbsoluteRaw ? undefined : config.baseURL,
+    url: rawUrl,
+    params: config.params,
+    paramsSerializer: config.paramsSerializer,
+  });
+
+  if (/^https?:\/\//i.test(fullTargetUrl) || fullTargetUrl.startsWith("//")) {
+    config.url = getIOSProxyUrl(fullTargetUrl);
+    config.baseURL = undefined;
+    config.params = undefined;
+    config.withCredentials = false;
+  }
+
+  return config;
 };
 
 export const axiosInstance = axios.create(axiosConfig);
@@ -41,6 +69,15 @@ export const passportRequest = axios.create({
   ...axiosConfig,
   baseURL: "https://passport.bilibili.com",
 });
+
+// LIFO：先注册 iOS 代理拦截器（最后执行），再注册业务请求拦截器（先执行）
+axios.interceptors.request.use(iosProxyRequestInterceptor);
+axiosInstance.interceptors.request.use(iosProxyRequestInterceptor);
+biliRequest.interceptors.request.use(iosProxyRequestInterceptor);
+apiRequest.interceptors.request.use(iosProxyRequestInterceptor);
+passportRequest.interceptors.request.use(iosProxyRequestInterceptor);
+searchRequest.interceptors.request.use(iosProxyRequestInterceptor);
+memberRequest.interceptors.request.use(iosProxyRequestInterceptor);
 
 apiRequest.interceptors.request.use(requestInterceptors);
 passportRequest.interceptors.request.use(requestInterceptors);
@@ -106,5 +143,6 @@ const bbpResponseErrorInterceptor = (error: AxiosError<{ error?: string; summary
   return Promise.reject({ ...error, message: friendlyMessage });
 };
 
+bbpRequest.interceptors.request.use(iosProxyRequestInterceptor);
 bbpRequest.interceptors.request.use(bbpRequestInterceptor);
 bbpRequest.interceptors.response.use(bbpResponseInterceptor, bbpResponseErrorInterceptor);

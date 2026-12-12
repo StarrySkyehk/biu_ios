@@ -1,9 +1,10 @@
 import { Button, addToast, Skeleton } from "@heroui/react";
-import { RiRefreshLine } from "@remixicon/react";
+import { RiFileCopyLine, RiRefreshLine } from "@remixicon/react";
 import { useRequest } from "ahooks";
 import clx from "classnames";
 import { QRCodeCanvas } from "qrcode.react";
 
+import { isIOS } from "@/platform/env";
 import { getPassportLoginWebQrcodeGenerate } from "@/service/passport-login-web-qrcode-generate";
 import { getPassportLoginWebQrcodePoll } from "@/service/passport-login-web-qrcode-poll";
 
@@ -53,9 +54,20 @@ const QrcodeLogin = ({ onClose, updateUserData }: QrcodeLoginProps) => {
 
   const isOvertime = pollData?.code === 86038;
   const isPendingConfirm = pollData?.code === 86090 || pollData?.code === 0;
+  const ios = isIOS();
+
+  const handleCopyLoginUrl = async () => {
+    if (!qrcodeData?.url) return;
+    try {
+      await navigator.clipboard.writeText(qrcodeData.url);
+      addToast({ title: "已复制登录链接", description: "可在另一台设备或 B 站内打开确认", color: "success" });
+    } catch {
+      addToast({ title: "复制失败", description: "请长按截图或使用右侧短信验证码登录", color: "warning" });
+    }
+  };
 
   return (
-    <div className="flex flex-col items-center p-6">
+    <div className="flex flex-col items-center p-4 sm:p-6">
       <div className="mb-4 text-lg font-medium">扫码登录</div>
       <div className="relative flex h-40 w-40 items-center justify-center overflow-hidden rounded-lg">
         {genLoading || !qrcodeData?.url ? (
@@ -87,12 +99,20 @@ const QrcodeLogin = ({ onClose, updateUserData }: QrcodeLoginProps) => {
         </div>
       </div>
       <p
-        className={clx("text-default-500 dark:text-default-400 mt-2 text-sm whitespace-nowrap", {
+        className={clx("text-default-500 dark:text-default-400 mt-2 text-center text-sm", {
           "text-warning-500 dark:text-warning-400": isPendingConfirm,
         })}
       >
         {isPendingConfirm ? "二维码已扫码未确认" : "请使用bilibili手机客户端扫码登录"}
       </p>
+      {ios && qrcodeData?.url && (
+        <div className="mt-2 flex flex-col items-center gap-1">
+          <Button size="sm" variant="flat" startContent={<RiFileCopyLine size={14} />} onPress={handleCopyLoginUrl}>
+            复制登录链接
+          </Button>
+          <p className="text-default-400 text-center text-xs">iOS 本机推荐使用短信验证码登录</p>
+        </div>
+      )}
     </div>
   );
 };

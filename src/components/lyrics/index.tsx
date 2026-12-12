@@ -41,6 +41,7 @@ const Lyrics = ({
   color,
   centered,
   showControls,
+  mobileMode = false,
   onOpenComments,
   onSearchOpenChange,
   onControlsOpenChange,
@@ -48,6 +49,8 @@ const Lyrics = ({
   color?: string;
   centered?: boolean;
   showControls?: boolean;
+  /** 移动端竖屏模式：控制栏收进底部居中横排胶囊，不遮挡右侧歌词 */
+  mobileMode?: boolean;
   /** 打开评论面板（仅在线视频曲目提供） */
   onOpenComments?: () => void;
   /** 歌词搜索弹窗开关变化（父级据此隐藏挂在 body 上的频谱，避免盖住弹窗） */
@@ -517,10 +520,18 @@ const Lyrics = ({
 
   return (
     <>
-      <div className="group/lyrics relative flex h-full w-full items-center justify-center overflow-hidden">
+      <div
+        className={clsx(
+          "group/lyrics relative flex h-full w-full items-center justify-center overflow-hidden",
+          mobileMode && "flex-col",
+        )}
+      >
         <div
           ref={containerRef}
-          className="no-scrollbar relative h-full w-full max-w-4xl overflow-y-auto"
+          className={clsx(
+            "no-scrollbar relative w-full max-w-4xl overflow-y-auto",
+            mobileMode ? "min-h-0 flex-1" : "h-full",
+          )}
           style={{
             WebkitMaskImage:
               "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.15) 6%, rgba(0,0,0,0.5) 12%, black 24%, black 76%, rgba(0,0,0,0.5) 88%, rgba(0,0,0,0.15) 94%, transparent 100%)",
@@ -545,7 +556,57 @@ const Lyrics = ({
           )}
         </div>
 
-        {showControls && (
+        {showControls && mobileMode && (
+          <div className="text-foreground/80 mt-2 flex flex-none flex-wrap items-center justify-center gap-2 rounded-full border border-white/12 bg-black/25 px-3 py-1.5 text-sm shadow-[0_10px_30px_-10px_rgb(0_0_0/0.5)] backdrop-blur-xl">
+            <UtilityControls horizontal onOpenComments={onOpenComments} />
+            <IconButton
+              type="button"
+              aria-label={showTranslation ? "隐藏歌词翻译" : "显示歌词翻译"}
+              tooltip={showTranslation ? "隐藏翻译" : "显示翻译"}
+              tooltipProps={{ placement: "top" }}
+              className={clsx(
+                "min-w-0 rounded-full text-xs font-semibold",
+                showTranslation
+                  ? "bg-foreground/20 text-foreground hover:bg-foreground/30"
+                  : "bg-foreground/10 text-foreground/50 hover:bg-foreground/20",
+              )}
+              onPress={handleToggleTranslation}
+            >
+              <RiTranslate size={16} />
+            </IconButton>
+            <IconButton
+              type="button"
+              isDisabled={!isJapanese}
+              aria-label={showFurigana ? "隐藏汉字假名标注" : "显示汉字假名标注"}
+              tooltip={isJapanese ? (showFurigana ? "关闭假名注音" : "开启假名注音") : "仅日语歌词可开启"}
+              tooltipProps={{ placement: "top" }}
+              className={clsx(
+                "min-w-0 rounded-full text-xs font-semibold",
+                !isJapanese
+                  ? "bg-foreground/5 text-foreground/30 cursor-not-allowed"
+                  : showFurigana
+                    ? "bg-foreground/20 text-foreground hover:bg-foreground/30"
+                    : "bg-foreground/10 text-foreground/50 hover:bg-foreground/20",
+              )}
+              onPress={handleToggleFurigana}
+            >
+              <RiCharacterRecognitionLine size={16} />
+            </IconButton>
+            <FontSizeControl value={fontSize} onChange={handleFontSizeChange} onOpenChange={setIsFontSizeOpen} />
+            <OffsetControl value={offset} onChange={handleOffsetChange} onOpenChange={setIsOffsetOpen} />
+            <IconButton
+              type="button"
+              onPress={onOpenSearch}
+              tooltip="歌词搜索"
+              tooltipProps={{ placement: "top" }}
+              className="bg-foreground/20 text-foreground hover:bg-foreground/30 min-w-0 rounded-full text-xs font-semibold"
+            >
+              <RiTBoxLine size={16} />
+            </IconButton>
+          </div>
+        )}
+
+        {showControls && !mobileMode && (
           <div className="text-foreground/80 pointer-events-none fixed right-[50px] bottom-[75px] z-50 flex flex-col items-center text-sm transition-opacity duration-200">
             {/* 第一组：查看评论 + 音量调节（常驻功能） */}
             <UtilityControls onOpenComments={onOpenComments} />

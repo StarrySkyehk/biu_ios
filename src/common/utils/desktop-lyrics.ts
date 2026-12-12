@@ -1,6 +1,7 @@
 import { shallow } from "zustand/shallow";
 
 import { normalizeAnimationFps } from "@/common/audio/frame-rate";
+import { isIOS } from "@/platform/env";
 import { usePlayList } from "@/store/play-list";
 import { usePlayProgress } from "@/store/play-progress";
 import { useSettings } from "@/store/settings";
@@ -242,7 +243,7 @@ function isOverlayWindow() {
  * @returns 清理函数
  */
 export function startDesktopLyricsController() {
-  if (isOverlayWindow() || !window.electron || !window.electron.setDesktopLyricsVisible) {
+  if (isIOS() || isOverlayWindow() || !window.electron || !window.electron.setDesktopLyricsVisible) {
     return () => {};
   }
 

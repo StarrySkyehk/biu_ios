@@ -35,7 +35,7 @@ export default function SearchHeader({
   playAllDisabled,
 }: SearchHeaderProps) {
   return (
-    <div className="flex items-center justify-between px-4 pb-4">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4">
       <Tabs
         variant="light"
         radius="md"
@@ -43,7 +43,7 @@ export default function SearchHeader({
           tabList: "bg-default-200/80 dark:bg-default-100/10 shadow-xs",
           cursor: "rounded-medium",
         }}
-        className="-ml-1"
+        className="-ml-1 max-w-full overflow-x-auto"
         selectedKey={order}
         onSelectionChange={key => onOrderChange(key as SortOrder)}
       >

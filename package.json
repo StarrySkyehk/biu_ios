@@ -32,6 +32,7 @@
     "prepare": "husky install",
     "dev": "rsbuild dev",
     "build": "rsbuild build",
+    "build:ios-web": "BUILD_TARGET=ios rsbuild build",
     "test": "vitest",
     "knip": "knip --no-exit-code --max-show-issues 5 --reporter github-actions",
     "release": "git fetch --tags --force && changelogen --release --push --hideAuthorEmail",

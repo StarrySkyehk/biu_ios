@@ -60,21 +60,35 @@ const ScrollContainer = ({
     ? "border-white/10 bg-[#1b1e22]/60 shadow-[0_8px_30px_-8px_rgb(0_0_0/0.45)] hover:bg-[#1b1e22]/80"
     : "border-black/6 bg-white/60 shadow-[0_8px_30px_-10px_rgb(0_0_0/0.15)] hover:bg-white/80";
 
-  // 检测是否在主内容区（需要给悬浮播放条让位、给悬浮导航栏让位）
-  useEffect(() => {
-    const host = scrollRef.current?.osInstance()?.elements().host as HTMLElement | null;
-    setInMainContent(!!host?.closest(".main-content"));
-  }, [scrollRef]);
+  const nativeViewportRef = useRef<HTMLDivElement | null>(null);
 
   // 统一的滚动重置逻辑
   useEffect(() => {
-    if (!scrollRef?.current || !resetOnChange) return;
+    if (!resetOnChange) return;
+    if (ios) {
+      if (nativeViewportRef.current) {
+        nativeViewportRef.current.scrollTop = 0;
+        setShowBackToTop(false);
+      }
+      return;
+    }
+    if (!scrollRef?.current) return;
     const viewport = scrollRef.current.osInstance()?.elements().viewport as HTMLElement | null;
     if (viewport) {
       viewport.scrollTop = 0;
       setShowBackToTop(false);
     }
-  }, [resetOnChange, scrollRef]);
+  }, [ios, resetOnChange, scrollRef]);
+
+  // 检测是否在主内容区（需要给悬浮播放条让位、给悬浮导航栏让位）
+  useEffect(() => {
+    if (ios) {
+      setInMainContent(!!nativeViewportRef.current?.closest(".main-content"));
+      return;
+    }
+    const host = scrollRef.current?.osInstance()?.elements().host as HTMLElement | null;
+    setInMainContent(!!host?.closest(".main-content"));
+  }, [ios, scrollRef]);
 
   const clearDwellTimer = () => {
     if (dwellTimerRef.current !== null) {
@@ -134,7 +148,9 @@ const ScrollContainer = ({
 
   const handleBackToTop = () => {
     resetBackToTopShift();
-    const viewport = scrollRef.current?.osInstance()?.elements().viewport as HTMLElement | null;
+    const viewport = ios
+      ? nativeViewportRef.current
+      : (scrollRef.current?.osInstance()?.elements().viewport as HTMLElement | null);
 
     if (!viewport) return;
 
@@ -155,6 +171,62 @@ const ScrollContainer = ({
           ? 84
           : PLAYBAR_SPACER_HEIGHT
       : 0;
+
+  const backToTopNode = (
+    <AnimatePresence>
+      {enableBackToTop && showBackToTop && (
+        <motion.div
+          ref={backToTopElRef}
+          initial={{ scale: 0.6, opacity: 0, x: 0 }}
+          animate={{ scale: 1, opacity: 1, x: backToTopShifted ? -BACK_TO_TOP_DWELL_SHIFT : 0 }}
+          exit={{ scale: 0.6, opacity: 0 }}
+          transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
+          onPointerEnter={handleBackToTopEnter}
+          onPointerLeave={handleBackToTopLeave}
+          onClick={handleBackToTop}
+          role="button"
+          tabIndex={0}
+          aria-label="返回顶部"
+          className={`fixed z-20 flex size-10 cursor-pointer items-center justify-center rounded-full border backdrop-blur-2xl backdrop-saturate-150 transition-colors duration-200 ${
+            isMobile ? "right-4 bottom-[calc(140px+var(--safe-bottom))]" : "right-10 bottom-[120px]"
+          } ${glassCls}`}
+        >
+          <RiArrowUpSLine size={22} />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  if (ios) {
+    const { className, style, ...restProps } = props as React.HTMLAttributes<HTMLDivElement>;
+    return (
+      <div
+        ref={nativeViewportRef}
+        onScroll={e => {
+          resetBackToTopShift();
+          if (!enableBackToTop) {
+            setShowBackToTop(false);
+            return;
+          }
+          setShowBackToTop(e.currentTarget.scrollTop > 400);
+        }}
+        style={{
+          WebkitOverflowScrolling: "touch",
+          touchAction: "pan-y",
+          ...style,
+        }}
+        className={`no-scrollbar overflow-x-hidden overflow-y-auto overscroll-y-contain ${className ?? ""}`}
+        {...restProps}
+      >
+        {inMainContent && <div aria-hidden style={{ height: computedTopSpacer, flexShrink: 0 }} />}
+        {children}
+        {backToTopNode}
+        {inMainContent && (isMobile || !playbarCollapsed) && (
+          <div aria-hidden style={{ height: computedBottomSpacer, flexShrink: 0 }} />
+        )}
+      </div>
+    );
+  }
 
   return (
     <OverlayScrollbarsComponent
@@ -180,28 +252,7 @@ const ScrollContainer = ({
       <>
         {inMainContent && <div aria-hidden style={{ height: computedTopSpacer, flexShrink: 0 }} />}
         {children}
-        <AnimatePresence>
-          {enableBackToTop && showBackToTop && (
-            <motion.div
-              ref={backToTopElRef}
-              initial={{ scale: 0.6, opacity: 0, x: 0 }}
-              animate={{ scale: 1, opacity: 1, x: backToTopShifted ? -BACK_TO_TOP_DWELL_SHIFT : 0 }}
-              exit={{ scale: 0.6, opacity: 0 }}
-              transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
-              onPointerEnter={handleBackToTopEnter}
-              onPointerLeave={handleBackToTopLeave}
-              onClick={handleBackToTop}
-              role="button"
-              tabIndex={0}
-              aria-label="返回顶部"
-              className={`fixed z-20 flex size-10 cursor-pointer items-center justify-center rounded-full border backdrop-blur-2xl backdrop-saturate-150 transition-colors duration-200 ${
-                isMobile ? "right-4 bottom-[calc(140px+var(--safe-bottom))]" : "right-10 bottom-[120px]"
-              } ${glassCls}`}
-            >
-              <RiArrowUpSLine size={22} />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {backToTopNode}
         {inMainContent && (isMobile || !playbarCollapsed) && (
           <div aria-hidden style={{ height: computedBottomSpacer, flexShrink: 0 }} />
         )}

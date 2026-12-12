@@ -45,7 +45,7 @@ permissions:
 jobs:
   build-ios-ipa:
     name: Build Universal iOS IPA (iPhone & iPad)
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 45
 
     steps:
@@ -87,7 +87,14 @@ jobs:
         run: |
           ls -d /Applications/Xcode*.app || true
           xcodebuild -version
-          brew install xcodegen
+          if curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"; then
+            mkdir -p "$RUNNER_TEMP/xcodegen-dist"
+            unzip -qo "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+            chmod +x "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin/xcodegen"
+            echo "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
+          else
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
 
       - name: Generate Xcode project
         run: |

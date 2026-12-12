@@ -18,7 +18,7 @@ declare global {
   }
 }
 
-export function ensureNativeBridgeGlobals(): void {
+function ensureNativeBridgeGlobals(): void {
   if (typeof window === "undefined" || bridgeInstalled) return;
   bridgeInstalled = true;
 

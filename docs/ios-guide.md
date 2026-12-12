@@ -16,7 +16,7 @@ Biu iOS 版基于原仓库通过 `WKWebView + 原生 Swift 外壳（AVPlayer / N
 
 ## 云端 CI 构建 IPA
 
-仓库已配置 `.github/workflows/ios-build.yml`（使用 `macos-26` + Xcode + XcodeGen）：
+仓库已配置 `.github/workflows/ios-build.yml`（使用 `macos-15-intel` + Xcode + XcodeGen）：
 
 1. 当代码推送至 `master` / `main` 或打 `v*` 标签，或在 GitHub Actions 页面点击 **Run workflow (`ios-build.yml`)** 时，会自动触发打包。
 2. 默认生成 **未签名通用 IPA（`Biu-<version>-ios-unsigned.ipa`）**，从 Actions 页面的 **Artifacts -> `biu-ios-ipa`** 即可下载。

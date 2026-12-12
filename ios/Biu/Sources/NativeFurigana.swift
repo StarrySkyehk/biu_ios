@@ -8,7 +8,7 @@ enum NativeFurigana {
 
         let cfText = text as CFString
         let range = CFRange(location: 0, length: CFStringGetLength(cfText))
-        let locale = CFLocaleCreate(kCFAllocatorDefault, Locale(identifier: "ja") as CFLocaleIdentifier)
+        let locale = NSLocale(localeIdentifier: "ja") as CFLocale
         guard let tokenizer = CFStringTokenizerCreate(
             kCFAllocatorDefault,
             cfText,
